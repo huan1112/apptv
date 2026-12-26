@@ -42,7 +42,7 @@ bash build.sh          # ra dist/VelaTV-<bản>.apk, -ARM64.apk, -ARM32.apk
 3. Chưa xác nhận luồng truyền hình nào phát được: máy chủ dựng nhận lỗi 403 từ VTV và FPT, có thể do chặn theo vùng. Việc dò link gốc từ trang đài cũng chưa thử với luồng thật.
 4. Chưa thử phát phim Drive, đăng nhập Google và OneDrive. SHA-1 của khóa ký mới cần thêm vào Google OAuth (xem trong Tài khoản → Cấu hình).
 5. Logo mới thử bằng ảnh giả. Màn "Chọn nguồn" chưa xem được trên máy ảo.
-6. Thử trên TV thật: con trỏ, hàng "Xem tiếp" ở màn hình chính (Google TV có thể không nhận app cài tay), phim tài khoản, phim Drive từng báo "Máy chủ trả về trang web" (chưa tái hiện được vì máy dựng không vào được Drive).
+6. Thử trên TV thật: con trỏ, hàng "Xem tiếp" ở màn hình chính (Google TV có thể không nhận app cài tay), phim tài khoản, phim Drive báo "Máy chủ trả về trang web": đã tái hiện ngày 26/12 với một tệp bị Google giới hạn lượt tải (xin cả tệp thì nhận trang "Quota exceeded", xin từng đoạn nhỏ vẫn được nên bước kiểm tra cũ lọt). App giờ kiểm tra giống trình phát và báo đúng lý do; không chia nhỏ yêu cầu để né giới hạn của Google. Trình phát Drive vẫn phát được tệp đó.
 7. TV phát link IPTV, hỏng thì lấy link đài chạy ngầm (chưa thử với trang thật). Danh sách công khai iptv-org chủ yếu là máy chủ phát lại, bị `tv.rs` loại, nên một số kênh VTV/HTV có thể không còn link chạy được.
 
 ## Lỗi và điểm cần biết

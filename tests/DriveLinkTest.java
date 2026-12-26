@@ -12,6 +12,8 @@ class DriveLinkTest{
   ok(f.confirmation(page.replace("value=\"1234567890abcdef\"","value=\"otherfile0000000\""))==null);
   ok(PublicDrive.pageTitle(page).equals("Google Drive - Virus scan warning"));
   ok(PublicDrive.pageTitle("<html></html>").isEmpty());
+  ok(PublicDrive.limit("Google Drive - Quota exceeded").contains("hết lượt tải"));
+  ok(PublicDrive.limit("Google Drive - Virus scan warning")==null&&PublicDrive.limit("")==null);
   System.out.println("PASS Drive confirmation");
  }
 }

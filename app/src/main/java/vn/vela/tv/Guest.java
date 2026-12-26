@@ -167,11 +167,14 @@ final class Guest {
             .setNegativeButton("Hủy",(d,i)->up()));
     }
     private static Request probe(String url){
-        return new Request.Builder().url(url).header("Range","bytes=0-4095").header("Accept-Encoding","identity")
+        // Ask for the whole file as the player does; only the headers are read. Google can hand out
+        // a small piece of a file whose download limit is used up and still refuse the player.
+        return new Request.Builder().url(url).header("Range","bytes=0-").header("Accept-Encoding","identity")
             .header("User-Agent","VelaTV/1.5").build();
     }
     private static String report(String title,int code,String host){
-        return (title.isEmpty()?"Google không ghi lý do":title)+"  ·  HTTP "+code+"  ·  "+host;
+        String limit=PublicDrive.limit(title);
+        return (limit==null?"":limit+"\n\n")+(title.isEmpty()?"Google không ghi lý do":title)+"  ·  HTTP "+code+"  ·  "+host;
     }
     /** Null when Drive hands out the file, otherwise what it sent instead. */
     private String refusal(String url){

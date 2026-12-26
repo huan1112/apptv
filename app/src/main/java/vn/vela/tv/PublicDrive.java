@@ -78,5 +78,10 @@ final class PublicDrive {
         Matcher m=Pattern.compile("<title[^>]*>([^<]{1,120})</title>",Pattern.CASE_INSENSITIVE).matcher(page);
         return m.find()?m.group(1).replaceAll("\\s+"," ").trim():"";
     }
+    /** Plain words for Google's download-limit page; null for any other page. */
+    static String limit(String title){
+        return title.contains("Quota exceeded")
+            ?"Google báo phim này tạm hết lượt tải vì nhiều người xem. Hãy thử lại sau, có thể tới 24 giờ, hoặc xem bằng Trình phát Drive.":null;
+    }
     @Override public String toString(){return (folder?"▸  ":"▶  ")+title;}
 }

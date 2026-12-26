@@ -209,6 +209,8 @@ public final class Cinema extends Activity {
             if("RANGE_IGNORED".equals(t.getMessage()))return "Drive không trả về đoạn video đã yêu cầu. Kết nối lại để tránh tải từ đầu.";
             if(t.getMessage()!=null&&t.getMessage().startsWith(HTML)){
                 String why=t.getMessage().substring(HTML.length());
+                String limit=PublicDrive.limit(why);
+                if(limit!=null)return limit;
                 return "Máy chủ trả về trang web thay cho video"+(why.isEmpty()?"":" ("+why+")")+". Thử Trình phát Drive hoặc lấy lại liên kết.";
             }
         }
@@ -289,7 +291,7 @@ public final class Cinema extends Activity {
                     setResult(RESULT_FIRST_USER,new Intent().putExtra("position",mark).putExtra("autoRenew",true)
                         .putExtra("title",getIntent().getStringExtra("historyTitle")));finish();return;
                 }
-                if((e.errorCode==2001||e.errorCode==2002)&&retries<3&&!explain(e).contains("không trả về")){
+                if((e.errorCode==2001||e.errorCode==2002)&&retries<3&&!explain(e).contains("không trả về")&&!explain(e).contains("hết lượt tải")){
                     int wait=1500<<retries++;boolean playing=player.getPlayWhenReady();
                     Quick.say(Cinema.this,"Đang nối lại  ·  "+retries+"/3  ·  "+Quick.clock(mark));
                     handler.postDelayed(()->{if(player!=null&&!isFinishing()&&!switching){
