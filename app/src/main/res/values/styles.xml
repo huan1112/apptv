@@ -1,0 +1,18 @@
+<resources>
+ <color name="ink">#0B0D12</color><color name="panel">#161A22</color><color name="gold">#E9C583</color><color name="text">#F5F3EE</color>
+ <style name="Vela" parent="@android:style/Theme.Material.NoActionBar.Fullscreen">
+  <item name="android:windowBackground">@color/ink</item>
+  <item name="android:colorPrimary">@color/ink</item>
+  <item name="android:colorAccent">@color/gold</item>
+  <item name="android:textColorPrimary">@color/text</item>
+  <item name="android:alertDialogTheme">@style/Vela.Dialog</item>
+  <item name="android:dialogTheme">@style/Vela.Dialog</item>
+ </style>
+ <style name="Vela.Dialog" parent="@android:style/Theme.Material.Dialog.Alert">
+  <item name="android:windowBackground">@drawable/dialog</item>
+  <item name="android:colorAccent">@color/gold</item>
+  <item name="android:textColorPrimary">@color/text</item>
+  <item name="android:colorControlHighlight">#40E9C583</item>
+  <item name="android:backgroundDimAmount">0.7</item>
+ </style>
+</resources>

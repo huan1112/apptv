@@ -1,0 +1,13 @@
+package vn.vela.tv;
+final class Core {
+    static { System.loadLibrary("vela"); }
+    static native String route(String address);
+    static native boolean blocked(String host);
+    static native int buffer(int memoryMB);
+    static native String playlist(String data,String base);
+    static native String sources(String id,int first);
+    static native String folder(byte[] page,byte[] embed,byte[] sorted);
+    static native boolean manifest(String url);
+    static native String free(String list,String group,String only,boolean home);
+    static native int window(long network,long bitrate,boolean steady);
+}

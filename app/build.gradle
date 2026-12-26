@@ -1,0 +1,58 @@
+plugins { id 'com.android.application' version '8.9.2' }
+def env = { String k -> def v = System.getenv(k); v ? v : null }
+def store = env('VELA_KEYSTORE')
+android {
+    namespace 'vn.vela.tv'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'vn.vela.tv'
+        minSdk 26
+        targetSdk 35
+        // CI passes a growing number so every release can update the previous one.
+        versionCode((env('VELA_CODE') ?: '17') as int)
+        versionName env('VELA_NAME') ?: '1.4'
+    }
+    signingConfigs {
+        release {
+            if (store) {
+                storeFile file(store)
+                storePassword env('VELA_STORE_PASSWORD')
+                keyAlias env('VELA_KEY_ALIAS')
+                keyPassword env('VELA_KEY_PASSWORD') ?: env('VELA_STORE_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            signingConfig store ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+    splits {
+        abi {
+            enable true
+            reset()
+            include 'armeabi-v7a', 'arm64-v8a'
+            universalApk true
+        }
+    }
+    packaging {
+        resources { excludes += ['META-INF/*.version', 'META-INF/**/LICENSE*', 'kotlin/**', '**/*.kotlin_builtins', 'DebugProbesKt.bin'] }
+        jniLibs { excludes += ['lib/x86/**', 'lib/x86_64/**'] }
+    }
+    lint { checkReleaseBuilds false }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+dependencies {
+    implementation 'com.google.android.gms:play-services-auth:21.3.0'
+    implementation 'org.videolan.android:libvlc-all:3.6.5'
+    ['exoplayer','exoplayer-hls','exoplayer-dash','ui','datasource-okhttp'].each {
+        implementation "androidx.media3:media3-$it:1.6.1"
+    }
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+}

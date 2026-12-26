@@ -1,0 +1,12 @@
+.gradle/
+.idea/
+local.properties
+app/build/
+app/src/main/jniLibs/
+native/target/
+*.jks
+*.keystore
+build/
+
+dist/
+*.b64

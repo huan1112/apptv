@@ -1,0 +1,371 @@
+package vn.vela.tv;
+
+import android.app.*;
+import android.os.Bundle;
+import android.content.Intent;
+import android.view.*;
+import androidx.media3.common.*;
+import androidx.media3.common.util.UnstableApi;
+import androidx.media3.datasource.DataSource;
+import androidx.media3.datasource.okhttp.OkHttpDataSource;
+import androidx.media3.exoplayer.*;
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
+import androidx.media3.ui.PlayerView;
+import okhttp3.*;
+import java.io.IOException;
+import java.util.concurrent.TimeUnit;
+
+@UnstableApi
+public final class Cinema extends Activity {
+    private static final OkHttpClient HTTP=Guest.HTTP.newBuilder()
+        .followSslRedirects(false)
+        .connectTimeout(12,TimeUnit.SECONDS).readTimeout(25,TimeUnit.SECONDS)
+        .addInterceptor(chain->{
+            Response response=chain.proceed(chain.request());
+            String type=response.header("Content-Type","");
+            if(response.isSuccessful() && type.regionMatches(true,0,"text/html",0,9)){
+                response.close();throw new IOException("HTML page instead of media");
+            }
+            return response;
+        }).build();
+    private DriveSource.Pool pool;
+    private TvProfile profile;
+    private void releaseReaders(){
+        if(pool!=null){pool.dispose();pool=null;}
+    }
+    private String audioLabel(Format f){
+        if(f==null)return "Chưa đọc được đường tiếng";
+        return Signal.sound(f.sampleMimeType,f.channelCount)+(f.language!=null?"  ·  "+f.language:"");
+    }
+    private void soundMenu(){
+        if(player==null)return;
+        java.util.List<TrackSelectionOverride> options=new java.util.ArrayList<>();
+        java.util.List<String> labels=new java.util.ArrayList<>();
+        labels.add("Tự động theo thiết bị");
+        for(Tracks.Group group:player.getCurrentTracks().getGroups()){
+            if(group.getType()!=C.TRACK_TYPE_AUDIO)continue;
+            for(int j=0;j<group.length;j++){
+                if(!group.isTrackSupported(j))continue;
+                Format f=group.getTrackFormat(j);
+                options.add(new TrackSelectionOverride(group.getMediaTrackGroup(),j));
+                labels.add((group.isTrackSelected(j)?"✓  ":"")+audioLabel(f)+(f.label==null?"":"  ·  "+f.label));
+            }
+        }
+        new AlertDialog.Builder(this).setTitle("Đường tiếng của phim").setItems(labels.toArray(new String[0]),(d,i)->{
+            if(player==null)return;
+            TrackSelectionParameters.Builder b=player.getTrackSelectionParameters().buildUpon().clearOverridesOfType(C.TRACK_TYPE_AUDIO);
+            if(i>0)b.setOverrideForType(options.get(i-1));
+            player.setTrackSelectionParameters(b.build());
+        }).show();
+    }
+    private void stats(){
+        if(player==null)return;
+        theater.measure();
+        Format f=player.getVideoFormat();
+        String video=f==null?"Đang đọc video":f.width+" × "+f.height+"  ·  "+(f.frameRate>0?Math.round(f.frameRate)+" fps  ·  ":"")+
+            Signal.picture(f.sampleMimeType,f.codecs,f.colorInfo==null?-1:f.colorInfo.colorTransfer);
+        String drop=player.getVideoDecoderCounters()==null?"":"  ·  Bỏ "+player.getVideoDecoderCounters().droppedBufferCount+" khung";
+        String body=video+"\nMạng  "+theater.rate(theater.network)+"    ·    Nguồn  "+(theater.estimated?"≈ ":"")+theater.rate(theater.media)+"\n"+audioLabel(player.getAudioFormat())+"\nĐệm "+player.getTotalBufferedDuration()/1000+" giây  ·  "+profile.targetMb+" MiB"+drop+
+            "\nKhung đầu "+(firstFrame==0?"đang chờ":firstFrame+" ms")+"  ·  "+Quick.mode(this)+"\nĐịnh dạng nguồn có thể khác tín hiệu TV và loa nhận được.";
+        Sheet.show(this,"Thông tin nguồn  ·  "+profile.label,body,new String[]{"Đường tiếng","Đóng"},this::soundMenu,()->{});
+    }
+    PlayerView screen;
+    ExoPlayer player;
+    Theater theater;
+    int retries;
+    private final Runnable resetRetries=()->retries=0;
+    private final Runnable pulse=new Runnable(){public void run(){
+        if(player!=null&&player.isPlaying()){
+            theater.tick();
+            if(theater.skip("outro")>0&&player.isPlaying())handler.postDelayed(this,750);
+        }
+    }};
+    void refreshSkip(){handler.removeCallbacks(pulse);if(player!=null&&player.isPlaying())handler.post(pulse);}
+    private long position;
+    private boolean resume=true, switching;
+    long deadline;
+    private long opened;
+    private long firstFrame;
+    private final android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable sleep=()->{
+        if(player!=null){player.pause();screen.setKeepScreenOn(false);Quick.say(this,"Đã tạm dừng theo hẹn giờ");}
+        deadline=0;
+    };
+    private final Runnable checkpoint=new Runnable(){
+        public void run(){
+            if(player!=null && player.isPlaying())save(false);
+            handler.postDelayed(this,20000);
+        }
+    };
+    void save(boolean ended){
+        if(theater!=null&&theater.ended)ended=true;
+        if(player!=null && firstFrame>0 && !player.isCurrentMediaItemLive())History.save(this,player.getCurrentPosition(),player.getDuration(),ended);
+    }
+    private void controls(){
+        if(player==null)return;
+        String timer=deadline==0?"Hẹn giờ dừng":"Hẹn giờ  •  Còn "+Quick.clock(Math.max(0,deadline-android.os.SystemClock.elapsedRealtime()));
+        new AlertDialog.Builder(this).setTitle("Điều khiển video")
+            .setItems(new String[]{"Tốc độ  •  "+player.getPlaybackParameters().speed+"×",timer,"Xem từ đầu","Bỏ qua 85 giây","Thông tin phát","Chuyển sang VLC","Đường tiếng","Phụ đề và độ trễ","Cinema và tập tiếp theo",Lounge.has(this,getIntent().getStringExtra("historyLink"))?"Bỏ phim yêu thích":"★ Thêm phim yêu thích"},(d,i)->{
+                if(player==null)return;
+                if(i==0)new AlertDialog.Builder(this).setTitle("Tốc độ phát").setItems(new String[]{"0,75×","1×","1,25×","1,5×","1,75×","2×"},(x,j)->{
+                    if(player!=null)player.setPlaybackSpeed(new float[]{0.75f,1f,1.25f,1.5f,1.75f,2f}[j]);
+                }).show();
+                if(i==1)new AlertDialog.Builder(this).setTitle("Tự tạm dừng").setItems(new String[]{"Tắt","15 phút","30 phút","45 phút","60 phút","90 phút"},(x,j)->{
+                    long delay=new int[]{0,15,30,45,60,90}[j]*60000L;
+                    handler.removeCallbacks(sleep);deadline=0;
+                    if(delay>0){deadline=android.os.SystemClock.elapsedRealtime()+delay;handler.postDelayed(sleep,delay);}
+                    Quick.say(this,delay>0?"Dừng sau "+delay/60000+" phút":"Đã tắt hẹn giờ");
+                }).show();
+                if(i==2||i==3){
+                    if(!player.isCurrentMediaItemSeekable()){Quick.say(this,"Nguồn này chưa cho phép tua");return;}
+                    long target=i==2?0:player.getCurrentPosition()+85000;
+                    if(player.getDuration()>0)target=Math.min(target,Math.max(0,player.getDuration()-1000));
+                    player.seekTo(target);player.play();
+                }
+                if(i==4)stats();
+                if(i==5)fallback();
+                if(i==6)soundMenu();
+                if(i==7)theater.subs();
+                if(i==8)theater.options();
+                if(i==9)Lounge.favorite(this,getIntent().getStringExtra("historyLink"),getIntent().getStringExtra("historyTitle"));
+            }).show();
+    }
+    @Override public void onResume(){super.onResume();Remote.enter(this);}
+    @Override public void onPause(){Remote.leave(this);Lounge.cover(this);super.onPause();}
+    void toggleSubs(){
+        if(player==null)return;
+        TrackSelectionParameters t=player.getTrackSelectionParameters();
+        boolean off=t.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT);
+        player.setTrackSelectionParameters(t.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT,!off).build());
+        Quick.say(this,off?"Bật phụ đề nếu có":"Đã tắt phụ đề");
+    }
+    private boolean expired(Throwable e){
+        for(Throwable t=e;t!=null;t=t.getCause()){
+            if(t instanceof androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException){
+                int c=((androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)t).responseCode;return c==401||c==403||c==410;}
+            if("HTML page instead of media".equals(t.getMessage()))return true;
+        }
+        return false;
+    }
+    private boolean cloud(){return getIntent().getBooleanExtra("cloud",false);}
+    private void fallback(){
+        if(switching || player==null || isFinishing())return;
+        switching=true;
+        long pos=player.getCurrentPosition();save(false);
+        screen.setPlayer(null);player.release();player=null;releaseReaders();
+        startActivity(new Intent(this,VlcScreen.class).setData(getIntent().getData())
+            .putExtra("cloud",cloud()).putExtra("bytes",getIntent().getLongExtra("bytes",0))
+            .putExtra("historyLink",getIntent().getStringExtra("historyLink"))
+            .putExtra("historyTitle",getIntent().getStringExtra("historyTitle"))
+            .putExtra("sleepAt",deadline).putExtra("pos",pos).addFlags(Intent.FLAG_ACTIVITY_FORWARD_RESULT));
+        finish();
+    }
+    private void offerVlc(){screen.post(this::fallback);}
+    private Dialog error;
+    private final SeekPlan steps=new SeekPlan();
+    private android.widget.TextView badge;
+    private final Runnable commitSeek=()->{
+        long next=steps.take();badge.setVisibility(View.GONE);
+        if(next>=0 && player!=null && player.isCurrentMediaItemSeekable() && error==null){
+            player.seekTo(next);
+        }
+    };
+    private void clearSeek(){
+        handler.removeCallbacks(commitSeek);steps.take();badge.setVisibility(View.GONE);
+    }
+    private void jump(boolean forward,int repeat){
+        int seconds=Episodes.stride(repeat);
+        long duration=player.getDuration(),next=steps.move(player.getCurrentPosition(),duration,forward,seconds);
+        badge.setText((forward?"＋":"−")+seconds+"   "+Quick.clock(next)+(duration>0?"   /   "+Quick.clock(duration):""));
+        badge.setVisibility(View.VISIBLE);handler.removeCallbacks(commitSeek);handler.postDelayed(commitSeek,repeat>0?180:150);
+    }
+    private static final OkHttpClient DRIVE=HTTP.newBuilder()
+        .protocols(java.util.Collections.singletonList(Protocol.HTTP_1_1))
+        .readTimeout(40,TimeUnit.SECONDS)
+        .addInterceptor(chain->{
+            Request.Builder r=chain.request().newBuilder().header("Accept-Encoding","identity");
+            if(chain.request().header("Range")==null)r.header("Range","bytes=0-");
+            Request req=r.build();
+            Response response=chain.proceed(req);
+            if(SeekPlan.ignoredRange(req.header("Range"),response.code())){
+                response.close();throw new IOException("RANGE_IGNORED");
+            }
+            return response;
+        }).build();
+    private String explain(PlaybackException failure){
+        for(Throwable t=failure;t!=null;t=t.getCause()){
+            if(t instanceof androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException){
+                int code=((androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)t).responseCode;
+                if(code==403||code==401)return "Máy chủ từ chối truy cập (HTTP "+code+"). Tệp có thể đã hết lượt tải. Hãy thử Trình phát Drive hoặc lấy lại liên kết.";
+                if(code==429)return "Máy chủ đang giới hạn lượt truy cập. Hãy thử lại sau (HTTP 429).";
+                return "Máy chủ trả về HTTP "+code+". Hãy thử kết nối lại.";
+            }
+            if(t instanceof java.net.UnknownHostException)return "Không tìm thấy máy chủ. Kiểm tra Wi-Fi và DNS.";
+            if(t instanceof javax.net.ssl.SSLException)return "Không xác thực được kết nối HTTPS. Kiểm tra ngày giờ trên thiết bị.";
+            if(t instanceof java.io.InterruptedIOException)return "Máy chủ phản hồi quá chậm. Kiểm tra kết nối mạng rồi thử lại.";
+            if("RANGE_IGNORED".equals(t.getMessage()))return "Drive không trả về đoạn video đã yêu cầu. Kết nối lại để tránh tải từ đầu.";
+            if("HTML page instead of media".equals(t.getMessage()))return "Máy chủ trả về trang web. Liên kết video có thể đã hết hạn.";
+        }
+        Throwable root=failure;while(root.getCause()!=null)root=root.getCause();
+        return "Không đọc được dữ liệu video. Kiểm tra mạng hoặc thử lại sau. ("+failure.errorCode+" · "+root.getClass().getSimpleName()+")";
+    }
+    @Override public void onCreate(Bundle state){
+        super.onCreate(state);
+        screen=new PlayerView(this);
+        screen.setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING);
+        screen.setShowSubtitleButton(true);
+        screen.setControllerShowTimeoutMs(3500);
+        badge=new android.widget.TextView(this);badge.setTextColor(Ui.GOLD);badge.setTextSize(20);
+        badge.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        int unit=Math.round(12*getResources().getDisplayMetrics().density);
+        android.graphics.drawable.GradientDrawable panel=new android.graphics.drawable.GradientDrawable();
+        panel.setColor(0xe60b0d12);panel.setCornerRadius(unit*2);badge.setBackground(panel);
+        badge.setPadding(unit*2,unit,unit*2,unit);badge.setVisibility(View.GONE);
+        screen.addView(badge,new android.widget.FrameLayout.LayoutParams(-2,-2,Gravity.CENTER));
+        screen.setKeepContentOnPlayerReset(true);
+        setContentView(screen);screen.requestFocus();
+        position=getIntent().getLongExtra("startAt",0);
+        if(state!=null){position=state.getLong("pos");resume=state.getBoolean("resume",true);}
+    }
+    @Override public void onStart(){
+        super.onStart();
+        if(getIntent().getData()==null || !"https".equals(getIntent().getScheme())){finish();return;}
+        ActivityManager am=getSystemService(ActivityManager.class);
+        profile=new TvProfile(am);
+        int mb=profile.targetMb;
+        boolean steady=Quick.steady(this);
+        firstFrame=0;
+        if(deadline!=0)handler.postDelayed(sleep,Math.max(0,deadline-android.os.SystemClock.elapsedRealtime()));
+        handler.postDelayed(checkpoint,20000);
+        theater=new Theater(this,steady);theater.style();
+        DefaultLoadControl load=theater.load(mb);
+        androidx.media3.exoplayer.upstream.DefaultBandwidthMeter meter=new androidx.media3.exoplayer.upstream.DefaultBandwidthMeter.Builder(this).build();
+        meter.addEventListener(handler,(elapsed,bytes,estimate)->{if(theater!=null&&bytes>0)theater.network=estimate;});
+        OkHttpDataSource.Factory source=new OkHttpDataSource.Factory(cloud()?Cloud.STREAM:("drive.usercontent.google.com".equalsIgnoreCase(getIntent().getData().getHost())?DRIVE:HTTP)).setUserAgent("VelaTV/1.4");
+        String host=getIntent().getData().getHost();
+        boolean drive=cloud() || "drive.usercontent.google.com".equalsIgnoreCase(host);
+        DataSource.Factory transport=source;
+        if(drive){pool=new DriveSource.Pool(source);transport=pool;}
+
+        player=new ExoPlayer.Builder(this,theater).setLoadControl(load).setBandwidthMeter(meter)
+            .setVideoChangeFrameRateStrategy(theater.cinema?C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS:C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF)
+            .setMediaSourceFactory(new DefaultMediaSourceFactory(transport))
+            .setAudioAttributes(new AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),true)
+            .setSeekBackIncrementMs(10000).setSeekForwardIncrementMs(10000).build();
+        player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
+            .setPreferredAudioLanguages("vi","vie").setPreferredTextLanguages("vi","vie").build());
+        screen.setPlayer(player);
+        if(!Quick.settings(this).getBoolean("tip9",false)){
+            Quick.say(this,"← → Tua 10 giây    •    ↓ Tốc độ và hẹn giờ    •    ↑ Thông tin");
+            Quick.settings(this).edit().putBoolean("tip9",true).apply();
+        }
+        player.addListener(new Player.Listener(){
+            @Override public void onRenderedFirstFrame(){
+                theater.measure();
+                if(firstFrame==0)firstFrame=Math.max(1,android.os.SystemClock.elapsedRealtime()-opened);
+            }
+            @Override public void onPlaybackStateChanged(int state){if(state==Player.STATE_ENDED)theater.finishEpisode();else if(state==Player.STATE_READY&&player!=null&&player.getCurrentPosition()<1500)theater.ended=false;}
+            @Override public void onIsPlayingChanged(boolean active){screen.setKeepScreenOn(active);handler.removeCallbacks(resetRetries);
+                handler.removeCallbacks(pulse);
+                if(active){handler.postDelayed(resetRetries,30000);handler.post(pulse);}}
+            @Override public void onTracksChanged(Tracks tracks){
+                theater.measure();
+                if(tracks.containsType(C.TRACK_TYPE_VIDEO) && !tracks.isTypeSupported(C.TRACK_TYPE_VIDEO) ||
+                   tracks.containsType(C.TRACK_TYPE_AUDIO) && !tracks.isTypeSupported(C.TRACK_TYPE_AUDIO))offerVlc();
+            }
+            @Override public void onPlayerError(PlaybackException e){
+                if(isFinishing() || error!=null || switching)return;
+                clearSeek();
+                if(e.errorCode>=3000 && e.errorCode<6000){offerVlc();return;}
+                long mark=firstFrame==0?position:player.getCurrentPosition();
+                if(!cloud()&&drive&&getIntent().hasExtra("historyLink")&&!getIntent().getBooleanExtra("renewed",false)&&expired(e)){
+                    switching=true;Quick.say(Cinema.this,"Đang lấy lại liên kết Drive…");
+                    setResult(RESULT_FIRST_USER,new Intent().putExtra("position",mark).putExtra("autoRenew",true)
+                        .putExtra("title",getIntent().getStringExtra("historyTitle")));finish();return;
+                }
+                if((e.errorCode==2001||e.errorCode==2002)&&retries<3&&!explain(e).contains("không trả về")){
+                    int wait=1500<<retries++;boolean playing=player.getPlayWhenReady();
+                    Quick.say(Cinema.this,"Đang nối lại  ·  "+retries+"/3  ·  "+Quick.clock(mark));
+                    handler.postDelayed(()->{if(player!=null&&!isFinishing()&&!switching){
+                        player.seekTo(mark);player.prepare();player.setPlayWhenReady(playing);
+                    }},wait);return;
+                }
+                boolean renew=!cloud() && drive && getIntent().hasExtra("historyLink");
+                error=Sheet.show(Cinema.this,"Chưa thể phát video",explain(e)+(mark>0?"\nVị trí xem  ·  "+Quick.clock(mark):""),
+                    new String[]{renew?"Kết nối lại":"Thử lại","Thử VLC",cloud()?"Trở về":renew?"Trình phát Drive":"Mở trang"},
+                    ()->{
+                        error=null;
+                        if(renew){
+                            setResult(RESULT_FIRST_USER,new Intent().putExtra("position",mark).putExtra("title",getIntent().getStringExtra("historyTitle")));finish();
+                        }else if(player!=null){player.prepare();player.play();}
+                    },()->fallback(),()->{if(!cloud())setResult(RESULT_OK);finish();});
+                error.setOnCancelListener(d->finish());
+            }
+        });
+        player.setMediaItem(MediaItem.fromUri(getIntent().getData()));
+        if(position>0)player.seekTo(position);
+        opened=android.os.SystemClock.elapsedRealtime();player.prepare();player.setPlayWhenReady(resume);
+    }
+    @Override public void onBackPressed(){
+        if(steps.pending()){clearSeek();return;}
+        if(screen.isControllerFullyVisible()){screen.hideController();return;}
+        if(player!=null)save(player.getPlaybackState()==Player.STATE_ENDED);
+        finish();
+    }
+    private boolean consumeOk;
+    private long lastRepeat;
+    @Override public boolean dispatchKeyEvent(KeyEvent e){
+        if(player==null)return super.dispatchKeyEvent(e);
+        int k=e.getKeyCode();boolean down=e.getAction()==KeyEvent.ACTION_DOWN;
+        boolean hidden=!screen.isControllerFullyVisible();
+        boolean left=k==KeyEvent.KEYCODE_MEDIA_REWIND || (hidden&&k==KeyEvent.KEYCODE_DPAD_LEFT);
+        boolean right=k==KeyEvent.KEYCODE_MEDIA_FAST_FORWARD || (hidden&&k==KeyEvent.KEYCODE_DPAD_RIGHT);
+        if(left||right){
+            if(!down&&e.getAction()==KeyEvent.ACTION_UP&&e.getEventTime()-e.getDownTime()>350&&steps.pending()){handler.removeCallbacks(commitSeek);commitSeek.run();}
+            if(down&&player.isCurrentMediaItemSeekable()&&(e.getRepeatCount()==0||e.getEventTime()-lastRepeat>=115)){
+                lastRepeat=e.getEventTime();jump(right,e.getRepeatCount());
+            }
+            return true;
+        }
+        if(k==KeyEvent.KEYCODE_BACK){
+            if(e.getAction()==KeyEvent.ACTION_UP&&!e.isCanceled())onBackPressed();
+            return true;
+        }
+        if(steps.pending() && down){handler.removeCallbacks(commitSeek);commitSeek.run();}
+        if(k==KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE){if(down&&e.getRepeatCount()==0){if(player.getPlayWhenReady())player.pause();else player.play();}return true;}
+        if(k==KeyEvent.KEYCODE_INFO || (k==KeyEvent.KEYCODE_DPAD_UP && hidden)){
+            if(down && e.getRepeatCount()==0)stats();
+            return true;
+        }
+        if(k==KeyEvent.KEYCODE_MENU || (k==KeyEvent.KEYCODE_DPAD_DOWN && hidden)){
+            if(down && e.getRepeatCount()==0)controls();
+            return true;
+        }
+        if(k==KeyEvent.KEYCODE_DPAD_CENTER||k==KeyEvent.KEYCODE_ENTER){
+            if(down&&e.getRepeatCount()==0)consumeOk=hidden;
+            if(consumeOk){
+                if(down&&e.getRepeatCount()==0){
+                    if(player.getPlayWhenReady()){player.pause();screen.showController();}
+                    else player.play();
+                }
+                if(!down)consumeOk=false;
+                return true;
+            }
+        }
+        return super.dispatchKeyEvent(e);
+    }
+    @Override protected void onSaveInstanceState(Bundle out){
+        super.onSaveInstanceState(out);
+        out.putLong("pos",player==null?position:player.getCurrentPosition());
+        out.putBoolean("resume",player==null?resume:player.getPlayWhenReady());
+    }
+    @Override public void onStop(){
+        clearSeek();handler.removeCallbacksAndMessages(null);
+        if(error!=null){error.dismiss();error=null;}
+        if(player!=null){
+            save(player.getPlaybackState()==Player.STATE_ENDED);position=player.getCurrentPosition();resume=player.getPlayWhenReady();
+            screen.setPlayer(null);player.release();player=null;releaseReaders();
+        }
+        screen.setKeepScreenOn(false);super.onStop();
+    }
+}

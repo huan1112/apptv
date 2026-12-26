@@ -1,0 +1,204 @@
+package vn.vela.tv;
+
+import android.app.*;
+import android.widget.*;
+import java.io.*;
+import java.util.*;
+import java.util.concurrent.*;
+import okhttp3.*;
+
+final class Guest {
+    private final Browser owner;
+    private final ExecutorService worker=Executors.newSingleThreadExecutor();
+    static final OkHttpClient HTTP=new OkHttpClient.Builder().followSslRedirects(false)
+        .connectTimeout(12,TimeUnit.SECONDS).readTimeout(25,TimeUnit.SECONDS).build();
+    private final OkHttpClient client=HTTP.newBuilder()
+        .cookieJar(CookieJar.NO_COOKIES).followSslRedirects(false)
+        .connectTimeout(12,TimeUnit.SECONDS).readTimeout(22,TimeUnit.SECONDS)
+        .callTimeout(45,TimeUnit.SECONDS).build();
+    private Dialog dialog;
+    private volatile int generation;
+    private volatile Call current;
+    Guest(Browser owner){this.owner=owner;}
+    private void cancel(){
+        generation++;Call call=current;if(call!=null)call.cancel();
+        if(dialog!=null){dialog.dismiss();dialog=null;}
+    }
+    void destroy(){cancel();worker.shutdownNow();}
+    private void show(AlertDialog.Builder builder){
+        if(dialog!=null)dialog.dismiss();
+        dialog=builder.setOnCancelListener(d->up()).show();
+    }
+    private void ui(int n,Runnable r){
+        owner.runOnUiThread(()->{
+            if(n==generation&&!owner.isFinishing()&&!owner.isDestroyed())r.run();
+        });
+    }
+    boolean open(String url){
+        PublicDrive target=PublicDrive.parse(url);
+        if(target==null)return false;
+        parents.clear();
+        String label=owner.shelf.name(url);
+        if(target.folder && label!=null)target=new PublicDrive(target.id,target.key,label,true);
+        requested=-1;load(target);return true;
+    }
+    private final Deque<Runnable> parents=new ArrayDeque<>();
+    private long requested=-1;
+    private List<PublicDrive> series=Collections.emptyList();
+    private PublicDrive parentDir;
+    void results(List<PublicDrive> rows){
+        cancel();parents.clear();requested=-1;
+        choose(new PublicDrive("","", "Tìm toàn kho",true),rows);
+    }
+    void next(PublicDrive f){requested=-1;load(f);}
+    void attach(android.content.Intent intent,String url){
+        PublicDrive cur=PublicDrive.parse(url);
+        if(cur==null||parentDir==null||parentDir.id.isEmpty())return;
+        for(PublicDrive f:series)if(f.id.equals(cur.id)){
+            intent.putExtra("series",parentDir.id);
+            PublicDrive nxt=Episodes.next(series,f);
+            if(nxt!=null)intent.putExtra("next",nxt.page()).putExtra("nextName",nxt.title);
+            return;
+        }
+    }
+    // Fresh listings of this session, UI thread only.
+    private final LinkedHashMap<String,List<PublicDrive>> folders=new LinkedHashMap<>(16,.75f,true);
+    private final Map<String,Long> times=new HashMap<>();
+    private final Set<String> partial=new HashSet<>();
+    private String badge(PublicDrive dir){
+        return dir.id.isEmpty()?"Chỉ mục":partial.contains(dir.id)?"Chưa đủ, mở bằng Tài khoản để xem hết":folders.containsKey(dir.id)?"Drive":"Đã lưu";
+    }
+    private void keep(PublicDrive dir,DriveList.Rows entries){
+        if(entries.partial)partial.add(dir.id);else partial.remove(dir.id);
+        owner.index.put(dir,entries);
+        folders.put(dir.id,entries);times.put(dir.id,android.os.SystemClock.elapsedRealtime());
+        if(folders.size()>12){String old=folders.keySet().iterator().next();folders.remove(old);times.remove(old);}
+    }
+    private List<PublicDrive> latest(PublicDrive dir,List<PublicDrive> entries){
+        List<PublicDrive> l=folders.get(dir.id);return l==null?entries:l;
+    }
+    private static boolean same(List<PublicDrive> a,List<PublicDrive> b){
+        if(a.size()!=b.size())return false;
+        for(int i=0;i<a.size();i++)if(!a.get(i).id.equals(b.get(i).id)||!a.get(i).title.equals(b.get(i).title))return false;
+        return true;
+    }
+    // Saved rows are shown at once, then always checked against Drive.
+    private void revalidate(PublicDrive dir,List<PublicDrive> shown){
+        int n=generation;
+        worker.submit(()->{
+            if(n!=generation)return;
+            try{
+                DriveList.Rows fresh=DriveList.fetch(client,dir,c->current=c);
+                ui(n,()->{
+                    if(fresh.isEmpty()&&!shown.isEmpty())return;
+                    keep(dir,fresh);
+                    if(dialog instanceof LibraryPanel&&dialog.isShowing())
+                        ((LibraryPanel)dialog).update(same(shown,fresh)?shown:fresh,badge(dir));
+                });
+            }catch(Exception ignored){}
+        });
+    }
+    void replay(PublicDrive item,String title,long pos){
+        parents.clear();requested=pos;load(new PublicDrive(item.id,item.key,title,false));
+    }
+    private void load(PublicDrive item){load(item,false);}
+    private void load(PublicDrive item,boolean refresh){
+        cancel();int n=generation;
+        if(item.folder && !refresh){
+            List<PublicDrive> recent=folders.get(item.id);
+            if(recent!=null&&android.os.SystemClock.elapsedRealtime()-times.get(item.id)<60000){choose(item,recent);return;}
+            List<PublicDrive> saved=recent!=null?recent:owner.index.cached(item);
+            if(!saved.isEmpty()){choose(item,saved);revalidate(item,saved);return;}
+        }
+        show(new AlertDialog.Builder(owner).setTitle(item.title)
+            .setMessage(item.folder?"Đang đọc thư mục công khai…":"Đang kiểm tra tệp gốc…")
+            .setNegativeButton("Hủy",(d,i)->up()));
+        worker.submit(()->{
+            try{
+                if(item.folder){
+                    DriveList.Rows entries=DriveList.fetch(client,item,c->current=c);
+                    ui(n,()->{keep(item,entries);choose(item,entries);});
+                    return;
+                }
+                Call task=client.newCall(new Request.Builder().url(item.download())
+                    .header("Range","bytes=0-4095").header("Accept-Encoding","identity").build());current=task;
+                if(n!=generation)return;
+                try(Response response=task.execute()){
+                    HttpUrl finalUrl=response.request().url();
+                    if(finalUrl.host().equals("accounts.google.com")||response.code()==401)
+                        throw new DriveList.Reason("Tệp chưa được chia sẻ công khai. Mở bằng mục Tài khoản nếu bạn có quyền xem.");
+                    if(response.code()==404)throw new DriveList.Reason("Tệp đã bị xóa hoặc sai liên kết.");
+                    if(response.code()==403||response.code()==429)throw new DriveList.Reason(LIMITED);
+                    if(!response.isSuccessful())throw new DriveList.Reason("Drive trả về HTTP "+response.code());
+                    String type=response.header("Content-Type","").toLowerCase(Locale.ROOT);
+                    if(!type.startsWith("text/html")){
+                        ui(n,()->start(item,item.download()));
+                    }else{
+                        if(!finalUrl.host().equals("drive.usercontent.google.com"))throw new DriveList.Reason(LIMITED);
+                        String url=item.confirmation(text(response,256*1024));
+                        // No form: the owner turned downloads off or the quota is used up. Google's player still works.
+                        if(url==null)ui(n,()->{cancel();requested=-1;Quick.say(owner,"Tệp gốc bị tắt tải hoặc hết lượt. Đang mở trình phát Drive.");owner.browse(item.preview());});
+                        else ui(n,()->confirm(item,url));
+                    }
+                }
+            }catch(Exception e){
+                String msg=e instanceof DriveList.Reason?e.getMessage():
+                    e instanceof java.net.UnknownHostException?"Không tìm thấy máy chủ Drive. Kiểm tra Wi-Fi và DNS.":
+                    e instanceof javax.net.ssl.SSLException?"Không xác thực được kết nối HTTPS. Kiểm tra ngày giờ TV và mạng.":
+                    e instanceof java.io.InterruptedIOException?"Mạng phản hồi chậm. Hãy thử lại.":"Kiểm tra quyền chia sẻ, kết nối và hạn mức Drive.";
+                ui(n,()->{
+                    List<PublicDrive> saved=item.folder?latest(item,owner.index.cached(item)):Collections.emptyList();
+                    if(!saved.isEmpty()){Quick.say(owner,"Chưa cập nhật được. Đang dùng danh sách đã lưu.");choose(item,saved);}
+                    else unavailable(item,msg);
+                });
+            }
+        });
+    }
+    private static final String LIMITED="Google đã giới hạn lượt tải của tệp gốc. Hãy thử trình phát của Drive, tệp vẫn thường xem được ở đó.";
+    private void confirm(PublicDrive item,String url){
+        android.content.SharedPreferences p=Quick.settings(owner);
+        if(p.getBoolean("driveTrusted",false)){start(item,url);return;}
+        show(new AlertDialog.Builder(owner).setTitle(item.title)
+            .setMessage("Google không quét virus tệp lớn. Chỉ tiếp tục khi bạn tin tưởng nguồn chia sẻ. Vela đọc video gốc qua mạng, không lưu tệp vào thư mục tải xuống.")
+            .setPositiveButton("Phát, không hỏi lại",(d,i)->{p.edit().putBoolean("driveTrusted",true).apply();start(item,url);})
+            .setNeutralButton("Phát lần này",(d,i)->start(item,url))
+            .setNegativeButton("Hủy",(d,i)->up()));
+    }
+    static String text(Response response,int max)throws IOException{return new String(data(response,max),java.nio.charset.StandardCharsets.UTF_8);}
+    static byte[] data(Response response,int max)throws IOException{
+        try(InputStream in=response.body().byteStream();ByteArrayOutputStream data=new ByteArrayOutputStream()){
+            int count;byte[] part=new byte[16384];
+            while((count=in.read(part))!=-1){
+                if(data.size()+count>max)throw new IOException();
+                data.write(part,0,count);
+            }
+            return data.toByteArray();
+        }
+    }
+    private void choose(PublicDrive parent,List<PublicDrive> entries){
+        choose(parent,entries,"",0);
+    }
+    private void choose(PublicDrive parent,List<PublicDrive> entries,String query,int index){
+        if(dialog!=null)dialog.dismiss();
+        boolean local=!parent.id.isEmpty();
+        dialog=new LibraryPanel(owner,parent,entries,badge(parent),
+            local,parents.isEmpty(),this::up,()->{if(local)load(parent,true);else owner.index.scan(true);},
+            (file,i,q)->{
+                if(parents.size()<48)parents.push(()->choose(parent,latest(parent,entries),q,i));
+                if(!file.folder){parentDir=parent;series=latest(parent,entries);}
+                load(file);
+            },query,index);
+        dialog.show();
+    }
+    private void up(){cancel();if(!parents.isEmpty())parents.pop().run();}
+    void returnToFolder(){if(!parents.isEmpty())up();}
+    private void unavailable(PublicDrive item,String message){
+        show(new AlertDialog.Builder(owner).setTitle(item.title).setMessage(message)
+            .setPositiveButton(item.folder?"Mở trang gốc":"Trình phát Drive",(d,i)->owner.browse(item.folder?item.page():item.preview()))
+            .setNeutralButton("Thử lại",(d,i)->load(item)).setNegativeButton("Đóng",(d,i)->up()));
+    }
+    private void start(PublicDrive file,String url){cancel();
+        if(requested>=0)owner.launch(url,file.page(),file.title,requested);
+        else owner.play(url,file.page(),file.title);
+        requested=-1;}
+}
