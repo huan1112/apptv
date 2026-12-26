@@ -70,11 +70,10 @@ final class History {
         update(list,new Entry(url,i.getStringExtra("historyTitle"),point,Math.max(0,duration)));
         write(a,list);
     }
+    /** Picking a film plays it: carry on where it stopped. The player menu has "Xem từ đầu". */
     static void ask(Activity a,Entry entry,Start start){
-        if(entry.pos<=0){start.run(0);return;}
-        Sheet.show(a,entry.title,"Đã xem "+Quick.clock(entry.pos)+(entry.duration>0?"  /  "+Quick.clock(entry.duration):""),
-            new String[]{"Xem tiếp từ "+Quick.clock(entry.pos),"Xem từ đầu","Hủy"},
-            ()->start.run(entry.pos),()->start.run(0),()->{});
+        if(entry.pos>0)Quick.say(a,"Xem tiếp từ "+Quick.clock(entry.pos)+"  ·  bấm ↓ nếu muốn xem từ đầu");
+        start.run(Math.max(0,entry.pos));
     }
     static void show(Browser a){
         List<Entry> entries=read(a);

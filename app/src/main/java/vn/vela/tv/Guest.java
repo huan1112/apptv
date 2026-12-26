@@ -135,12 +135,12 @@ final class Guest {
                     }else{
                         if(!finalUrl.host().equals("drive.usercontent.google.com"))throw new DriveList.Reason(LIMITED);
                         String page=text(response,256*1024),url=item.confirmation(page);
-                        if(url!=null){ui(n,()->confirm(item,url));return;}
+                        if(url!=null){ui(n,()->verify(item,url));return;}
                         // No form. Try Google's plain "download anyway" address before giving up:
                         // if the owner turned downloads off or the quota is used up, it says no as well.
                         String plain=item.download()+"&confirm=t";
-                        if(refusal(plain)==null)ui(n,()->confirm(item,plain));
-                        else{String why=report(PublicDrive.pageTitle(page),response.code(),finalUrl.host());ui(n,()->refused(item,why));}
+                        if(refusal(plain)==null)ui(n,()->verify(item,plain));
+                        else{String why=report(PublicDrive.pageTitle(page),response.code(),finalUrl.host());ui(n,()->drivePlayer(item,why));}
                     }
                 }
             }catch(Exception e){
@@ -151,21 +151,13 @@ final class Guest {
                 ui(n,()->{
                     List<PublicDrive> saved=item.folder?latest(item,owner.index.cached(item)):Collections.emptyList();
                     if(!saved.isEmpty()){Quick.say(owner,"Chưa cập nhật được. Đang dùng danh sách đã lưu.");choose(item,saved);}
+                    else if(!item.folder&&msg.startsWith(LIMITED))drivePlayer(item,msg);
                     else unavailable(item,msg);
                 });
             }
         });
     }
     private static final String LIMITED="Google đã giới hạn lượt tải của tệp gốc. Hãy thử trình phát của Drive, tệp vẫn thường xem được ở đó.";
-    private void confirm(PublicDrive item,String url){
-        android.content.SharedPreferences p=Quick.settings(owner);
-        if(p.getBoolean("driveTrusted",false)){verify(item,url);return;}
-        show(new AlertDialog.Builder(owner).setTitle(item.title)
-            .setMessage("Google không quét virus tệp lớn. Chỉ tiếp tục khi bạn tin tưởng nguồn chia sẻ. Vela đọc video gốc qua mạng, không lưu tệp vào thư mục tải xuống.")
-            .setPositiveButton("Phát, không hỏi lại",(d,i)->{p.edit().putBoolean("driveTrusted",true).apply();verify(item,url);})
-            .setNeutralButton("Phát lần này",(d,i)->verify(item,url))
-            .setNegativeButton("Hủy",(d,i)->up()));
-    }
     private static Request probe(String url){
         // Ask for the whole file as the player does; only the headers are read. Google can hand out
         // a small piece of a file whose download limit is used up and still refuse the player.
@@ -201,16 +193,14 @@ final class Guest {
                 if(n==generation&&refusal(plain)==null){why=null;good=plain;}
             }
             String told=why,play=good;
-            ui(n,()->{if(told==null)start(item,play);else refused(item,told);});
+            ui(n,()->{if(told==null)start(item,play);else drivePlayer(item,told);});
         });
     }
-    /** Stays on screen, so the reason can be read or photographed. */
-    private void refused(PublicDrive item,String why){
+    /** Google keeps the original back, so go straight to its own player instead of asking. */
+    private void drivePlayer(PublicDrive item,String why){
         cancel();requested=-1;
-        show(new AlertDialog.Builder(owner).setTitle("Google chưa cho tải tệp gốc")
-            .setMessage(item.title+"\n\n"+why+"\nVela TV "+version(owner))
-            .setPositiveButton("Trình phát Drive",(d,i)->owner.browse(item.preview()))
-            .setNeutralButton("Thử lại",(d,i)->load(item)).setNegativeButton("Đóng",(d,i)->up()));
+        Quick.say(owner,(PublicDrive.limit(why)!=null?"Tệp gốc hết lượt tải":"Google không cho tải tệp gốc")+". Đang phát bằng trình phát Drive, tối đa 1080p.");
+        owner.browse(item.preview());
     }
     static String version(android.content.Context c){
         try{return c.getPackageManager().getPackageInfo(c.getPackageName(),0).versionName;}
