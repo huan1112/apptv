@@ -297,7 +297,7 @@ public final class Cinema extends Activity {
                     }},wait);return;
                 }
                 boolean renew=!cloud() && drive && getIntent().hasExtra("historyLink");
-                error=Sheet.show(Cinema.this,"Chưa thể phát video",explain(e)+(mark>0?"\nVị trí xem  ·  "+Quick.clock(mark):""),
+                error=Sheet.show(Cinema.this,"Chưa thể phát video",explain(e)+(mark>0?"\nVị trí xem  ·  "+Quick.clock(mark):"")+"\nVela TV "+Guest.version(Cinema.this),
                     new String[]{renew?"Kết nối lại":"Thử lại","Thử VLC",cloud()?"Trở về":renew?"Trình phát Drive":"Mở trang"},
                     ()->{
                         error=null;

@@ -127,7 +127,7 @@ final class Guest {
                     if(finalUrl.host().equals("accounts.google.com")||response.code()==401)
                         throw new DriveList.Reason("Tệp chưa được chia sẻ công khai. Mở bằng mục Tài khoản nếu bạn có quyền xem.");
                     if(response.code()==404)throw new DriveList.Reason("Tệp đã bị xóa hoặc sai liên kết.");
-                    if(response.code()==403||response.code()==429)throw new DriveList.Reason(LIMITED);
+                    if(response.code()==403||response.code()==429)throw new DriveList.Reason(LIMITED+"  (HTTP "+response.code()+")");
                     if(!response.isSuccessful())throw new DriveList.Reason("Drive trả về HTTP "+response.code());
                     String type=response.header("Content-Type","").toLowerCase(Locale.ROOT);
                     if(!type.startsWith("text/html")){
@@ -135,9 +135,12 @@ final class Guest {
                     }else{
                         if(!finalUrl.host().equals("drive.usercontent.google.com"))throw new DriveList.Reason(LIMITED);
                         String page=text(response,256*1024),url=item.confirmation(page);
-                        // No form: the owner turned downloads off or the quota is used up. Google's player still works.
-                        if(url==null)ui(n,()->refused(item,PublicDrive.pageTitle(page)));
-                        else ui(n,()->confirm(item,url));
+                        if(url!=null){ui(n,()->confirm(item,url));return;}
+                        // No form. Try Google's plain "download anyway" address before giving up:
+                        // if the owner turned downloads off or the quota is used up, it says no as well.
+                        String plain=item.download()+"&confirm=t";
+                        if(refusal(plain)==null)ui(n,()->confirm(item,plain));
+                        else{String why=report(PublicDrive.pageTitle(page),response.code(),finalUrl.host());ui(n,()->refused(item,why));}
                     }
                 }
             }catch(Exception e){
@@ -167,27 +170,48 @@ final class Guest {
         return new Request.Builder().url(url).header("Range","bytes=0-4095").header("Accept-Encoding","identity")
             .header("User-Agent","VelaTV/1.5").build();
     }
+    private static String report(String title,int code,String host){
+        return (title.isEmpty()?"Google không ghi lý do":title)+"  ·  HTTP "+code+"  ·  "+host;
+    }
+    /** Null when Drive hands out the file, otherwise what it sent instead. */
+    private String refusal(String url){
+        try{
+            Call task=client.newCall(probe(url));current=task;
+            try(Response r=task.execute()){
+                boolean web=r.header("Content-Type","").toLowerCase(Locale.ROOT).startsWith("text/html");
+                if(r.isSuccessful()&&!web)return null;
+                String title="";
+                try{title=PublicDrive.pageTitle(text(r,256*1024));}catch(IOException ignored){}
+                return report(title,r.code(),r.request().url().host());
+            }
+        }catch(Exception e){return null;}  // A network fault is for the player to report and retry.
+    }
     /** Make sure Drive really hands out the file before the player opens it. */
     private void verify(PublicDrive item,String url){
         int n=generation;
         show(new AlertDialog.Builder(owner).setTitle(item.title).setMessage("Đang mở video…").setNegativeButton("Hủy",(d,i)->up()));
         worker.submit(()->{
             if(n!=generation)return;
-            String page=null;
-            try{
-                Call task=client.newCall(probe(url));current=task;
-                try(Response r=task.execute()){
-                    if(r.header("Content-Type","").toLowerCase(Locale.ROOT).startsWith("text/html")){page="";page=PublicDrive.pageTitle(text(r,256*1024));}
-                }
-            }catch(Exception ignored){}  // A network fault is for the player to report and retry.
-            String why=page;
-            ui(n,()->{if(why==null)start(item,url);else refused(item,why);});
+            String why=refusal(url),good=url;
+            if(why!=null){
+                String plain=item.download()+"&confirm=t";
+                if(n==generation&&refusal(plain)==null){why=null;good=plain;}
+            }
+            String told=why,play=good;
+            ui(n,()->{if(told==null)start(item,play);else refused(item,told);});
         });
     }
+    /** Stays on screen, so the reason can be read or photographed. */
     private void refused(PublicDrive item,String why){
         cancel();requested=-1;
-        Toast.makeText(owner,"Google không cho tải tệp gốc"+(why.isEmpty()?"":" ("+why+")")+". Đang mở trình phát Drive.",Toast.LENGTH_LONG).show();
-        owner.browse(item.preview());
+        show(new AlertDialog.Builder(owner).setTitle("Google chưa cho tải tệp gốc")
+            .setMessage(item.title+"\n\n"+why+"\nVela TV "+version(owner))
+            .setPositiveButton("Trình phát Drive",(d,i)->owner.browse(item.preview()))
+            .setNeutralButton("Thử lại",(d,i)->load(item)).setNegativeButton("Đóng",(d,i)->up()));
+    }
+    static String version(android.content.Context c){
+        try{return c.getPackageManager().getPackageInfo(c.getPackageName(),0).versionName;}
+        catch(Exception e){return "?";}
     }
     static String text(Response response,int max)throws IOException{return new String(data(response,max),java.nio.charset.StandardCharsets.UTF_8);}
     static byte[] data(Response response,int max)throws IOException{
@@ -218,7 +242,7 @@ final class Guest {
     private void up(){cancel();if(!parents.isEmpty())parents.pop().run();}
     void returnToFolder(){if(!parents.isEmpty())up();}
     private void unavailable(PublicDrive item,String message){
-        show(new AlertDialog.Builder(owner).setTitle(item.title).setMessage(message)
+        show(new AlertDialog.Builder(owner).setTitle(item.title).setMessage(message+"\nVela TV "+version(owner))
             .setPositiveButton(item.folder?"Mở trang gốc":"Trình phát Drive",(d,i)->owner.browse(item.folder?item.page():item.preview()))
             .setNeutralButton("Thử lại",(d,i)->load(item)).setNegativeButton("Đóng",(d,i)->up()));
     }
