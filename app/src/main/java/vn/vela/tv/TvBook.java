@@ -30,6 +30,8 @@ final class TvBook {
     TvBook(LiveTV a){
         this.a=a;p=a.getSharedPreferences("lineup",0);store=a.getSharedPreferences("free",0);guide=a.getSharedPreferences("epg",0);
         if(p.contains("epg")){guide.edit().putString("epg",p.getString("epg","")).apply();p.edit().remove("epg").apply();}
+        // Up to 1.4 the suggested guide held Indian stations only.
+        if(guide.getInt("form",0)!=2)guide.edit().clear().putInt("form",2).apply();
         for(int i=0;i<Channels.names.length;i++)channels.add(new String[]{Channels.names[i],Channels.slugs[i]});
         for(int i=0;i<channels.size();i++)names.put(canon(Channels.slugs[i]),i);
         for(String line:p.getString("custom","").split("\n")){
@@ -183,15 +185,47 @@ final class TvBook {
         return out.toString();
     }
     void menu(){
-        new AlertDialog.Builder(a).setTitle("IPTV và lịch phát sóng").setItems(new String[]{"Đài miễn phí  ·  chọn nhóm","Nhập danh sách M3U / M3U8","Nạp lịch XMLTV","Xóa kênh riêng","Xóa lịch",origin()?"Ưu tiên link gốc của đài  ·  Bật":"Ưu tiên link gốc của đài  ·  Tắt"},(d,i)->{
+        new AlertDialog.Builder(a).setTitle("IPTV và lịch phát sóng").setItems(new String[]{"Đài miễn phí  ·  chọn nhóm","Nhập danh sách M3U / M3U8","Lịch phát sóng","Xóa kênh riêng","Xóa lịch",origin()?"Ưu tiên link gốc của đài  ·  Bật":"Ưu tiên link gốc của đài  ·  Tắt"},(d,i)->{
             if(i==0){freeMenu();return;}
             if(i==5){p.edit().putBoolean("origin",!origin()).apply();Quick.say(a,origin()?"Lấy link từ trang của đài trước, mở kênh chậm hơn vài giây":"Dùng nguồn có sẵn trước, lấy link gốc khi nguồn lỗi");return;}
             if(i>=3){
                 new AlertDialog.Builder(a).setMessage(i==3?"Xóa danh sách đã nhập?":"Xóa lịch đã lưu?").setNegativeButton("Hủy",null).setPositiveButton("Xóa",(x,y)->{cancel();(i==3?p:guide).edit().remove(i==3?"custom":"epg").apply();a.reload();}).show();return;
             }
-            ask(i==2,i==2?"https://raw.githubusercontent.com/v-epg/sun-epg/main/epg.xml.gz":"");
+            if(i==2)new AlertDialog.Builder(a).setTitle("Lịch phát sóng").setItems(new String[]{"Cập nhật lịch Việt Nam ngay","Dùng địa chỉ XMLTV khác"},(x,y)->{if(y==1)ask(true,p.getString("epgUrl",""));else{p.edit().remove("epgUrl").apply();Quick.say(a,"Đang nạp lịch…");refreshGuide(true,a::guideReady);}}).show();
+            else ask(false,"");
         }).show();
     }
+    /** Public guide for Vietnamese stations. */
+    static final String[] GUIDES={"https://epg.lat/files/vn.xml.gz"};
+    private static volatile boolean loadingGuide;
+    /** Reads the schedule twice a day without disturbing what is on screen. */
+    void refreshGuide(boolean force,Runnable done){
+        long now=System.currentTimeMillis();
+        if(loadingGuide||!force&&(now-guide.getLong("at",0)<10*3600000L||now-guide.getLong("try",0)<RETRY))return;
+        loadingGuide=true;String own=p.getString("epgUrl","");
+        new Thread(()->{
+            String result="";
+            try{
+                for(String url:own.isEmpty()?GUIDES:new String[]{own}){
+                    Call c=Guest.HTTP.newCall(new Request.Builder().url(url).build());c.timeout().timeout(90,java.util.concurrent.TimeUnit.SECONDS);
+                    try(Response r=c.execute()){
+                        if(!r.isSuccessful())continue;
+                        try(InputStream in=unzip(r.body().byteStream(),67108864)){result=parse(in);}
+                    }catch(Exception ignored){}
+                    if(!result.isEmpty())break;
+                }
+            }finally{loadingGuide=false;}
+            SharedPreferences.Editor e=guide.edit().putLong("try",System.currentTimeMillis());
+            if(!result.isEmpty())e.putString("epg",result).putLong("at",System.currentTimeMillis());
+            e.apply();boolean ok=!result.isEmpty();
+            a.runOnUiThread(()->{if(a.isDestroyed())return;if(ok){epg=null;done.run();if(force)Quick.say(a,"Đã nạp lịch phát sóng");}else if(force)Quick.say(a,"Chưa đọc được lịch. Thử lại sau hoặc dùng địa chỉ khác.");});
+        },"TV-Guide").start();
+    }
+    private static InputStream unzip(InputStream raw,int max)throws IOException{
+        BufferedInputStream s=new BufferedInputStream(raw,65536);s.mark(2);boolean gz=s.read()==31&&s.read()==139;s.reset();
+        return new Bounded(gz?new java.util.zip.GZIPInputStream(s,65536):s,max);
+    }
+    String logo(int i){String[] c=channels.get(i);return Art.logo(a,c[1],c.length==2?c[1]:c[0]);}
     void load(String url,boolean guide){
         cancel();Call c;
         try{
@@ -202,9 +236,7 @@ final class TvBook {
         new Thread(()->{
             try(Response r=c.execute()){
                 if(!r.isSuccessful()||r.body()==null)throw new IOException();
-                BufferedInputStream stream=new BufferedInputStream(r.body().byteStream());
-                stream.mark(2);boolean gz=stream.read()==31&&stream.read()==139;stream.reset();
-                try(InputStream in=new Bounded(gz?new java.util.zip.GZIPInputStream(stream):stream,guide?33554432:1048576)){
+                try(InputStream in=unzip(r.body().byteStream(),guide?67108864:1048576)){
                     String result;int skipped=0;
                     if(guide)result=parse(in);
                     else{
@@ -218,7 +250,7 @@ final class TvBook {
                     if(result==null||result.isEmpty())throw new IOException();
                     String note=guide?"Đã nạp lịch":"Đã nạp "+result.split("\n").length+" kênh"+(skipped>0?". Bỏ "+skipped+" kênh HTTP không mã hóa":"");
                     a.runOnUiThread(()->{if(job!=c||a.isDestroyed())return;job=null;
-                        (guide?this.guide:p).edit().putString(guide?"epg":"custom",result).apply();a.reload();Quick.say(a,note);});
+                        (guide?this.guide:p).edit().putString(guide?"epg":"custom",result).apply();if(guide)p.edit().putString("epgUrl",url).apply();a.reload();Quick.say(a,note);});
                 }
             }catch(Exception e){a.runOnUiThread(()->{if(job==c){job=null;Quick.say(a,guide?"Không đọc được lịch hoặc mã kênh không khớp":"Không đọc được danh sách HTTPS");}});}
         },"TV-Import").start();
@@ -229,23 +261,36 @@ final class TvBook {
         public int read(byte[] b,int off,int len)throws IOException{if(left<=0)throw new IOException();int n=super.read(b,off,Math.min(len,left));if(n>0)left-=n;return n;}
     }
     static String norm(String key){return key.toLowerCase(Locale.ROOT).replaceFirst("(\\.vn(@.*)?|[-_ ]?hd)$","").replaceAll("[^a-z0-9]","");}
+    /** Some guides stamp Vietnamese clock times with an American offset. No station here is west of Greenwich. */
+    static String local(String station,String text){
+        return text!=null&&text.length()>15&&station.endsWith(".vn")&&text.indexOf('-',14)>0?text.substring(0,14)+" +0700":text;
+    }
     static long when(SimpleDateFormat fmt,String text){
         try{return fmt.parse(text.length()==14?text+" +0700":text).getTime();}catch(Exception e){return 0;}
     }
     String parse(InputStream in)throws Exception{
         XmlPullParser x=android.util.Xml.newPullParser();x.setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL,false);x.setInput(in,"UTF-8");
         SimpleDateFormat fmt=new SimpleDateFormat("yyyyMMddHHmmss Z",Locale.US);
-        Set<String> ids=new HashSet<>();for(String[] c:channels)ids.add(norm(c[1]));
+        // Guides name stations in their own way, so an id or any display name may match.
+        Map<String,String> want=new HashMap<>(),ids=new HashMap<>();Set<String> seen=new HashSet<>();
+        for(int i=0;i<size();i++){String[] c=channels.get(i);want.putIfAbsent(norm(c[1]),key(i));want.putIfAbsent(canon(c.length==2?c[1]:c[0]),key(i));}
+        want.remove("");String station=null;
         String key=null;long begin=0,end=0,now=System.currentTimeMillis();StringBuilder out=new StringBuilder();
         for(int ev=x.getEventType();ev!=XmlPullParser.END_DOCUMENT;ev=x.nextToken()){
             if(ev==XmlPullParser.DOCDECL)throw new IOException();
             if(ev==XmlPullParser.END_TAG&&"programme".equals(x.getName()))key=null;
             if(ev!=XmlPullParser.START_TAG)continue;
-            if("programme".equals(x.getName())){
-                String id=x.getAttributeValue(null,"channel");key=id==null?null:norm(id);
-                if(!ids.contains(key)){key=null;continue;}
-                begin=when(fmt,x.getAttributeValue(null,"start"));end=when(fmt,x.getAttributeValue(null,"stop"));
-                if(begin<=0||end<=begin||end<=now||begin>now+86400000)key=null;
+            if("channel".equals(x.getName())){
+                station=x.getAttributeValue(null,"id");
+                if(station!=null){String k=want.get(norm(station));if(k==null)k=want.get(canon(station));if(k!=null)ids.put(station,k);}
+            }else if("display-name".equals(x.getName())){
+                String k=want.get(canon(x.nextText()));if(k!=null&&station!=null)ids.putIfAbsent(station,k);
+            }else if("programme".equals(x.getName())){
+                String id=x.getAttributeValue(null,"channel");key=id==null?null:ids.get(id);
+                if(key==null&&id!=null)key=want.get(norm(id));
+                if(key==null)continue;
+                begin=when(fmt,local(id,x.getAttributeValue(null,"start")));end=when(fmt,local(id,x.getAttributeValue(null,"stop")));
+                if(begin<=0||end<=begin||end<=now||begin>now+86400000||!seen.add(key+begin))key=null;
             }else if(key!=null&&"title".equals(x.getName())){
                 String title=x.nextText().trim().replaceAll("\\s+"," ");
                 out.append(key).append('\t').append(begin).append('\t').append(end).append('\t').append(title,0,Math.min(100,title.length())).append('\n');
@@ -255,20 +300,33 @@ final class TvBook {
         return out.toString();
     }
     private HashMap<String,ArrayList<String[]>> epg;
-    /** {current, next} programme names, either may be empty. */
-    private String[] show(int n){
+    private ArrayList<String[]> rows(int n){
         if(epg==null){
             epg=new HashMap<>();
             for(String row:guide.getString("epg","").split("\n")){String[] f=row.split("\t",4);if(f.length==4)epg.computeIfAbsent(f[0],k->new ArrayList<>()).add(f);}
         }
-        String current="",next="";long now=System.currentTimeMillis(),min=Long.MAX_VALUE;
-        ArrayList<String[]> rows=epg.get(norm(channels.get(n)[1]));
+        return epg.get(key(n));
+    }
+    /** {current, next, share of the current one already shown in percent}. */
+    private String[] show(int n){
+        String current="",next="",part="0";long now=System.currentTimeMillis(),min=Long.MAX_VALUE;
+        ArrayList<String[]> rows=rows(n);
         if(rows!=null)for(String[] f:rows)try{
-            long t=Long.parseLong(f[1]);
-            if(t<=now&&now<Long.parseLong(f[2]))current=f[3];
-            if(t>now&&t<min){next=f[3];min=t;}
+            long t=Long.parseLong(f[1]),end=Long.parseLong(f[2]);
+            if(t<=now&&now<end){current=f[3];part=Long.toString((now-t)*100/(end-t));}
+            if(t>now&&t<min){next=clock(t)+"  "+f[3];min=t;}
         }catch(NumberFormatException ignored){}
-        return new String[]{current,next};
+        return new String[]{current,next,part};
+    }
+    private static String clock(long t){return new SimpleDateFormat("HH:mm",Locale.ROOT).format(new Date(t));}
+    int part(int n){return Integer.parseInt(show(n)[2]);}
+    /** Coming programmes, one per line. */
+    String later(int n,int max){
+        ArrayList<String[]> rows=rows(n);if(rows==null)return "";
+        rows=new ArrayList<>(rows);rows.sort((x,y)->Long.compare(Long.parseLong(x[1]),Long.parseLong(y[1])));
+        StringBuilder out=new StringBuilder();long now=System.currentTimeMillis();int k=0;
+        for(String[] f:rows){long t=Long.parseLong(f[1]);if(t>now&&k++<max)out.append(clock(t)).append("   ").append(f[3]).append('\n');}
+        return out.toString();
     }
     String playing(int n){return show(n)[0];}
     String now(int n){

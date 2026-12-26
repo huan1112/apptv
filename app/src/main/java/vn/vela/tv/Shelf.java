@@ -3,6 +3,7 @@ import android.content.*;
 import android.widget.*;
 import java.util.*;
 final class Shelf extends HorizontalScrollView {
+    static final String ROOT="https://drive.google.com/drive/folders/18dpeUzn7emXhJ2pGNNgNXVHuHewF32xY";
     final Browser owner;
     final LinearLayout row;
     final SharedPreferences prefs;
@@ -12,6 +13,11 @@ final class Shelf extends HorizontalScrollView {
         super(b);owner=b;prefs=b.getSharedPreferences("pins",0);
         row=new LinearLayout(b);addView(row);setHorizontalScrollBarEnabled(false);
         setPadding(dp(18),dp(6),dp(18),dp(6));Ui.open(this,row);
+        // The built-in collection is pinned once. Unpinning it is respected.
+        if(!Quick.settings(b).getBoolean("collection7",false)){
+            if(prefs.getAll().size()<12&&name(ROOT)==null)prefs.edit().putString("HHTQ 4K",ROOT).apply();
+            Quick.settings(b).edit().putBoolean("collection7",true).apply();
+        }
     }
     int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     String name(String url){
@@ -33,27 +39,23 @@ final class Shelf extends HorizontalScrollView {
         }
         refresh();
     }
-    static void icon(Button b,int id){
-        android.graphics.drawable.Drawable d=b.getContext().getDrawable(id).mutate();
-        int n=Ui.dp(b.getContext(),20);d.setBounds(0,0,n,n);d.setTintList(Ui.ink(Ui.GOLD));
-        b.setCompoundDrawables(d,null,null,null);b.setCompoundDrawablePadding(Ui.dp(b.getContext(),10));
-    }
     void refresh(){
         row.removeAllViews();
         List<String> names=new ArrayList<>(prefs.getAll().keySet());Collections.sort(names,String.CASE_INSENSITIVE_ORDER);
         for(String key:names){
             String url=prefs.getString(key,"");
-            Button b=new Button(owner);Ui.card(b,Ui.PANEL,Ui.TEXT);b.setTextSize(15);b.setText(key);b.setMaxWidth(dp(260));icon(b,R.drawable.ic_film);
+            Poster b=new Poster(owner,76).alone();PublicDrive target=PublicDrive.parse(url);
+            b.show(key,target==null?"↗":target.folder?"▤":"▶",0);if(target!=null)Art.cover(b.picture,target,owner.index);
             b.setOnClickListener(v->owner.openPinned(url));
             b.setOnLongClickListener(v->{
                 new android.app.AlertDialog.Builder(owner).setTitle("Bỏ ghim "+key+"?")
                     .setPositiveButton("Bỏ ghim",(d,i)->{prefs.edit().remove(key).apply();refresh();})
                     .setNegativeButton("Hủy",null).show();return true;
             });
-            LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,dp(54));p.rightMargin=dp(10);row.addView(b,p);
+            LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(dp(146),-2);p.rightMargin=dp(10);row.addView(b,p);
         }
-        Button add=new Button(owner);Ui.card(add,Ui.INK,Ui.MUTED);add.setText("＋  Thêm thư mục Drive");add.setTextSize(15);
-        add.setOnClickListener(v->owner.pasteLink());row.addView(add,new LinearLayout.LayoutParams(-2,dp(54)));
+        Poster add=new Poster(owner,76).alone();add.show("Thêm thư mục Drive","＋",0);
+        add.setOnClickListener(v->owner.pasteLink());row.addView(add,new LinearLayout.LayoutParams(dp(146),-2));
         setVisibility(visible?VISIBLE:GONE);if(label!=null)label.setVisibility(getVisibility());
     }
 }

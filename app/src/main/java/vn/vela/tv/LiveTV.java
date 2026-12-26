@@ -36,6 +36,8 @@ public final class LiveTV extends Activity {
     void reload(){String key=book==null?getPreferences(0).getString("lastKey",null):book.key(last);renew(key);previous=-1;tab="";guide();}
     private void renew(String key){book=new TvBook(this);last=book.find(key,last<Channels.names.length?last:0);stale=false;}
     /** New free channels arrived: show them now in the guide, or next time it opens. */
+    /** The schedule changed. Only the visible cards are redrawn. */
+    void guideReady(){if(web==null&&!direct)cards.notifyDataSetChanged();}
     void freshen(){if(web!=null||direct){stale=true;return;}String key=book.key(last),before=previous<0?null:book.key(previous);renew(key);previous=before==null?-1:book.find(before,0);guide();}
     private void remember(int n){getPreferences(0).edit().putInt("last",n).putString("lastKey",book.key(n)).apply();}
     private int next(int from,int step){
@@ -46,7 +48,8 @@ public final class LiveTV extends Activity {
     }
     void recall(){if(previous>=0&&previous<book.size())watch(previous);else note("Chưa có kênh trước");}
     void details(){
-        String msg=book.now(last);if(msg.trim().isEmpty())msg="Nạp lịch XMLTV trong mục IPTV để xem chương trình.";
+        String on=book.playing(last),later=book.later(last,7);
+        String msg=(on.isEmpty()?"":"Đang chiếu   "+on+"\n\n")+later;if(msg.isEmpty())msg="Chưa có lịch cho kênh này.\n";
         if(player!=null){
             androidx.media3.common.Format f=player.getVideoFormat();
             msg+="\nNguồn "+(attempt+1)+"/"+sources.length+"   ·   "+Uri.parse(sources[attempt]).getHost()+
@@ -97,7 +100,7 @@ public final class LiveTV extends Activity {
         page=new LinearLayout(this);page.setOrientation(LinearLayout.VERTICAL);root.addView(page);
         last=getPreferences(0).getInt("last",0);reload();
         String before=getPreferences(0).getString("previousKey",null);if(before!=null){int k=book.find(before,-1);previous=book.key(k).equals(before)?k:-1;}
-        book.refreshFree(false,this::freshen);
+        book.refreshFree(false,this::freshen);book.refreshGuide(false,this::guideReady);
         int requested=getIntent().getIntExtra("channel",-1);
         if(state==null&&requested>=0&&requested<book.size())watch(requested);
         if(state!=null&&state.getBoolean("watch"))watch(last);
@@ -167,15 +170,29 @@ public final class LiveTV extends Activity {
         cards.notifyDataSetChanged();
     }
     private final class Card extends LinearLayout {
-        final TextView number,name,show;
+        final TextView number,name,show;final ImageView logo;final TextView initial;int part;private final android.graphics.Paint paint=new android.graphics.Paint(1);
         Card(){
-            super(LiveTV.this);setGravity(Gravity.CENTER_VERTICAL);setPadding(dp(14),0,dp(12),0);
+            super(LiveTV.this);setGravity(Gravity.CENTER_VERTICAL);setPadding(dp(12),0,dp(8),0);
             setBackground(Ui.states(LiveTV.this,Ui.PANEL,14));setLayoutParams(new AbsListView.LayoutParams(-1,dp(68)));
-            number=Ui.text(LiveTV.this,"",15,Ui.GOLD,Ui.LIGHT);number.setTextColor(Ui.ink(Ui.GOLD));addView(number,new LayoutParams(dp(42),-2));
+            number=Ui.text(LiveTV.this,"",15,Ui.GOLD,Ui.LIGHT);number.setTextColor(Ui.ink(Ui.GOLD));addView(number,new LayoutParams(dp(28),-2));
+            // A light plate keeps dark logos readable.
+            FrameLayout plate=new FrameLayout(LiveTV.this);plate.setBackground(Ui.box(LiveTV.this,0xffeceae4,0,8));int p=dp(5);plate.setPadding(p,p,p,p);
+            initial=Ui.text(LiveTV.this,"",12,Ui.INK,Ui.MEDIUM);initial.setGravity(Gravity.CENTER);plate.addView(initial,-1,-1);
+            logo=new ImageView(LiveTV.this);logo.setScaleType(ImageView.ScaleType.FIT_CENTER);logo.setBackgroundColor(0xffeceae4);logo.setVisibility(View.INVISIBLE);plate.addView(logo,-1,-1);
+            LayoutParams q=new LayoutParams(dp(56),dp(40));q.rightMargin=dp(10);addView(plate,q);
             LinearLayout words=new LinearLayout(LiveTV.this);words.setOrientation(VERTICAL);addView(words,new LayoutParams(0,-2,1));
-            name=Ui.text(LiveTV.this,"",16,Ui.TEXT,Ui.MEDIUM);name.setTextColor(Ui.ink(Ui.TEXT));words.addView(name);
+            name=Ui.text(LiveTV.this,"",15,Ui.TEXT,Ui.MEDIUM);name.setSingleLine(false);name.setMaxLines(2);name.setTextColor(Ui.ink(Ui.TEXT));words.addView(name);
             show=Ui.text(LiveTV.this,"",12,Ui.MUTED,Ui.LIGHT);show.setTextColor(Ui.ink(Ui.MUTED));words.addView(show);
         }
+        @Override protected void dispatchDraw(android.graphics.Canvas c){
+            super.dispatchDraw(c);if(part<=0)return;
+            float l=dp(14),r=getWidth()-dp(14),y=getHeight()-dp(5);
+            paint.setColor(0x33808080);c.drawRect(l,y,r,y+dp(2),paint);paint.setColor(0xffc79a4b);c.drawRect(l,y,l+(r-l)*part/100f,y+dp(2),paint);
+        }
+    }
+    private static String short3(String name){
+        String first=name.trim().split("[ ·]")[0];if(first.length()>1&&first.length()<=6)return first;
+        StringBuilder b=new StringBuilder();for(String w:name.trim().split("\\s+"))if(b.length()<3&&Character.isLetterOrDigit(w.charAt(0)))b.append(Character.toUpperCase(w.charAt(0)));return b.toString();
     }
     private final BaseAdapter cards=new BaseAdapter(){
         @Override public int getCount(){return order.size();}
@@ -183,7 +200,10 @@ public final class LiveTV extends Activity {
         @Override public long getItemId(int at){return at;}
         @Override public View getView(int at,View old,ViewGroup parent){
             Card c=old instanceof Card?(Card)old:new Card();int n=order.get(at);boolean bad=book.bad(n);
-            c.number.setText(Integer.toString(n+1));c.name.setText((book.star(n)?"★ ":"")+book.channels.get(n)[0]);
+            c.number.setText(Integer.toString(n+1));c.name.setText((book.star(n)?"★ ":"")+book.channels.get(n)[0].replace(" · ","\n"));
+            String art=book.logo(n);c.initial.setText(short3(book.channels.get(n)[0]));
+            c.logo.setVisibility(View.INVISIBLE);Art.into(c.logo,art,dp(62),()->c.logo.setVisibility(View.VISIBLE));
+            int part=bad?0:book.part(n);if(part!=c.part){c.part=part;c.invalidate();}
             String s=bad?"Hôm nay chưa phát được":book.playing(n);
             if(s.isEmpty()){int k=book.count(n);s=(tab.isEmpty()||tab.equals(STARS)?book.group(n)+"  ·  ":"")+k+" nguồn";}
             c.show.setText(s);c.show.setVisibility(s.isEmpty()?View.GONE:View.VISIBLE);c.setAlpha(bad?.5f:1);
@@ -292,7 +312,7 @@ public final class LiveTV extends Activity {
     }
     private void startSource(int n){
         if(player==null)release();
-        if(!origin)headers=java.util.Collections.singletonMap("User-Agent","VelaTV/1.4");
+        if(!origin)headers=java.util.Collections.singletonMap("User-Agent","VelaTV/1.5");
         root.removeCallbacks(tune);switches.reset();disarm();
         final long stamp=switches.generation;
         last=n;direct=true;readyOnce=false;

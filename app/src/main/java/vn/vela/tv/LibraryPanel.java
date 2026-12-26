@@ -10,7 +10,7 @@ import java.text.Normalizer;
 
 final class LibraryPanel extends Dialog {
     private final Browser owner;
-    final ListView list;
+    final GridView list;
     final EditText search;
     final Button pin;
     private int dp(int n){return Math.round(n*owner.getResources().getDisplayMetrics().density);}
@@ -43,6 +43,7 @@ final class LibraryPanel extends Dialog {
             if(((PublicDrive)list.getItemAtPosition(i)).id.equals(((PublicDrive)focus).id)){list.setSelection(i);break;}
         if(had&&list.getCount()>0)list.requestFocus();
     }
+    private static boolean covers(Browser b){return Quick.settings(b).getBoolean("covers",true);}
     interface Open {void select(PublicDrive file,int index,String query);}
     LibraryPanel(Browser b,PublicDrive dir,List<PublicDrive> items,String state,boolean local,boolean root,
                  Runnable up,Runnable refresh,Open open,String query,int selection){
@@ -63,19 +64,28 @@ final class LibraryPanel extends Dialog {
         action(tools,"Mic",this::dictate).setContentDescription("Tìm phim bằng giọng nói");
         TextView count=label(13,Ui.MUTED);count.setPadding(dp(16),0,dp(6),0);
         tools.addView(count);box.addView(tools,new LinearLayout.LayoutParams(-1,dp(63)));
-        list=new ListView(b);list.setDivider(new ColorDrawable(Color.TRANSPARENT));list.setDividerHeight(dp(5));
+        list=new GridView(b);list.setVerticalSpacing(dp(6));list.setHorizontalSpacing(dp(8));list.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
+        list.setOnFocusChangeListener((v,on)->{View x=list.getSelectedView();if(x!=null)x.setSelected(on);});
         list.setSelector(new ColorDrawable(Color.TRANSPARENT));list.setCacheColorHint(Color.TRANSPARENT);
         FrameLayout area=new FrameLayout(b);area.addView(list);box.addView(area,new LinearLayout.LayoutParams(-1,0,1));
         TextView empty=label(16,Ui.MUTED);empty.setGravity(Gravity.CENTER);empty.setText("Không tìm thấy mục phù hợp");
         area.addView(empty);list.setEmptyView(empty);
         List<PublicDrive> shown=new ArrayList<>(items);
         Map<String,String> stateMap=new HashMap<>();for(History.Entry e:History.read(b))stateMap.put(e.link,e.pos>0?Quick.clock(e.pos):"✓");
+        Map<String,long[]> marks=new HashMap<>();for(History.Entry e:History.read(b))marks.put(e.link,new long[]{e.pos,e.duration});
         BaseAdapter adapter=new BaseAdapter(){
             public int getCount(){return shown.size();}
             public Object getItem(int i){return shown.get(i);}
             public long getItemId(int i){return i;}
             public View getView(int i,View recycled,ViewGroup parent){
-                LinearLayout row=(LinearLayout)recycled;
+                if(covers(b)){
+                    Poster p=recycled instanceof Poster?(Poster)recycled:new Poster(b,104);
+                    if(p!=recycled)p.setLayoutParams(new AbsListView.LayoutParams(-1,-2));
+                    PublicDrive f=shown.get(i);long[] seen=marks.get(f.folder?null:f.page());
+                    p.show(f.title,f.folder?"▤":"▶",seen==null?0:seen[0]==0?1:seen[1]>0?(float)seen[0]/seen[1]:0);
+                    Art.cover(p.picture,f,b.index);return p;
+                }
+                LinearLayout row=recycled instanceof Poster?null:(LinearLayout)recycled;
                 if(row==null){
                     row=new LinearLayout(b);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(14),0,dp(14),0);
                     row.setLayoutParams(new AbsListView.LayoutParams(-1,dp(54)));
@@ -95,7 +105,12 @@ final class LibraryPanel extends Dialog {
                 return row;
             }
         };
-        list.setAdapter(adapter);
+        list.setNumColumns(covers(b)?4:1);list.setAdapter(adapter);
+        Button look=action(tools,covers(b)?"Danh sách":"Ảnh bìa",()->{});
+        look.setOnClickListener(v->{
+            Quick.settings(b).edit().putBoolean("covers",!covers(b)).apply();look.setText(covers(b)?"Danh sách":"Ảnh bìa");
+            list.setNumColumns(covers(b)?4:1);list.setAdapter(adapter);if(!shown.isEmpty())list.requestFocus();
+        });
         list.setOnItemClickListener((v,r,i,id)->open.select(shown.get(i),i,search.getText().toString()));
         filter=()->{
             String q=fold(search.getText().toString());shown.clear();

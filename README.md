@@ -1,4 +1,4 @@
-# Vela TV 1.4
+# Vela TV 1.5
 
 Trình duyệt web, xem phim Google Drive / OneDrive và truyền hình cho Android TV 8 trở lên, điều khiển bằng remote.
 
@@ -6,6 +6,13 @@ Trình duyệt web, xem phim Google Drive / OneDrive và truyền hình cho Andr
 
 - `native/` viết bằng Rust: đọc thư mục Drive, đọc danh sách M3U, nhận diện link luồng gốc, lọc quảng cáo, phân loại URL, tính bộ đệm.
 - `app/` là lớp giao diện mỏng gọi API của Android: WebView, Media3 (giải mã phần cứng), LibVLC dự phòng, OkHttp.
+
+## Có gì mới ở 1.5
+
+- Logo cho từng kênh, lấy theo mã kênh công khai của iptv-org (`tools/logos.py` tạo lại bảng địa chỉ).
+- Lịch phát sóng tự nạp hai lần mỗi ngày, khớp theo mã hoặc tên kênh, có thanh tiến độ. Bấm INFO để xem các chương trình sắp tới.
+- Ảnh bìa cho phim và thư mục Drive, hàng *Tiếp tục xem* ở trang chủ. Ảnh lưu trên TV tối đa 60 MB.
+- Danh mục HHTQ 4K có sẵn khi mở ứng dụng lần đầu.
 
 ## Có gì mới ở 1.4
 
@@ -34,7 +41,7 @@ Trình duyệt web, xem phim Google Drive / OneDrive và truyền hình cho Andr
 
 ## Phát hành tự động
 
-Mỗi lần đẩy lên nhánh `main`, GitHub Actions biên dịch, ký và tạo Release `v1.4.N`. TV sẽ tự thấy bản đó. Cần bốn secret trong *Settings → Secrets and variables → Actions*:
+Mỗi lần đẩy lên nhánh `main`, GitHub Actions biên dịch, ký và tạo Release `v1.5.N`. TV sẽ tự thấy bản đó. Cần bốn secret trong *Settings → Secrets and variables → Actions*:
 
 | Tên | Nội dung |
 | --- | --- |

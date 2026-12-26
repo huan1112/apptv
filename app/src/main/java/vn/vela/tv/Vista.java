@@ -16,7 +16,7 @@ final class Vista extends LinearLayout {
     int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     Vista(Browser b){
         super(b);owner=b;setWillNotDraw(false);setGravity(Gravity.CENTER_VERTICAL);
-        setOrientation(VERTICAL);setPadding(dp(28),dp(10),dp(28),dp(14));
+        setOrientation(VERTICAL);setPadding(dp(28),dp(6),dp(28),dp(8));
         GradientDrawable bg=new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,new int[]{0xff1b1f29,0xff221f22,0xff3b2f22});
         bg.setCornerRadius(dp(20));setBackground(bg);setClipToOutline(true);
         kicker=line("",12,Ui.GOLD);kicker.setLetterSpacing(.14f);kicker.setTypeface(Ui.MEDIUM);

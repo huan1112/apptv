@@ -32,7 +32,7 @@ final class Index {
                 items.add(new PublicDrive(v.getString(0),v.getString(1),v.getString(2),v.getBoolean(3)));
             }
         }catch(Exception ignored){}
-        return items;
+        return items.isEmpty()?Catalog.read(dir.id):items;
     }
     synchronized void put(PublicDrive dir,List<PublicDrive> items){
         if(items.isEmpty()||items.size()>3000||dir.key.length()>0)return;

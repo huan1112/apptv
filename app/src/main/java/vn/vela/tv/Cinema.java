@@ -241,7 +241,7 @@ public final class Cinema extends Activity {
         DefaultLoadControl load=theater.load(mb);
         androidx.media3.exoplayer.upstream.DefaultBandwidthMeter meter=new androidx.media3.exoplayer.upstream.DefaultBandwidthMeter.Builder(this).build();
         meter.addEventListener(handler,(elapsed,bytes,estimate)->{if(theater!=null&&bytes>0)theater.network=estimate;});
-        OkHttpDataSource.Factory source=new OkHttpDataSource.Factory(cloud()?Cloud.STREAM:("drive.usercontent.google.com".equalsIgnoreCase(getIntent().getData().getHost())?DRIVE:HTTP)).setUserAgent("VelaTV/1.4");
+        OkHttpDataSource.Factory source=new OkHttpDataSource.Factory(cloud()?Cloud.STREAM:("drive.usercontent.google.com".equalsIgnoreCase(getIntent().getData().getHost())?DRIVE:HTTP)).setUserAgent("VelaTV/1.5");
         String host=getIntent().getData().getHost();
         boolean drive=cloud() || "drive.usercontent.google.com".equalsIgnoreCase(host);
         DataSource.Factory transport=source;

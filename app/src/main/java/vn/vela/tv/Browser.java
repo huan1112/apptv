@@ -28,7 +28,7 @@ public final class Browser extends Activity {
     private FrameLayout root;
     private Vista hint;
     private ScrollView home;
-    Shelf shelf;Lounge lounge;
+    Shelf shelf;Lounge lounge;Watch watch;
     private Button shield;
     private volatile boolean filter=true;
     private final java.util.concurrent.ConcurrentHashMap<String,Boolean> hosts=new java.util.concurrent.ConcurrentHashMap<>();
@@ -108,14 +108,14 @@ public final class Browser extends Activity {
         Button b=button(title,action);
         Drawable d=getDrawable(icon).mutate();d.setBounds(0,0,dp(26),dp(26));d.setTintList(Ui.ink(Ui.GOLD));
         b.setCompoundDrawables(null,d,null,null);b.setCompoundDrawablePadding(dp(6));b.setPadding(dp(4),dp(14),dp(4),dp(10));
-        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(84),1);p.leftMargin=quick.getChildCount()==1?0:dp(10);
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(74),1);p.leftMargin=quick.getChildCount()==1?0:dp(10);
         b.setLayoutParams(p);return b;
     }
     private TextView heading(LinearLayout home,String text){
         TextView t=Ui.text(this,text,13,Ui.MUTED,Ui.MEDIUM);t.setPadding(dp(20),dp(8),0,0);home.addView(t,new LinearLayout.LayoutParams(-1,-2));return t;
     }
     @Override public void onCreate(Bundle state){
-        super.onCreate(state);updates=new Updates(this);
+        super.onCreate(state);updates=new Updates(this);index=new Index(this);
         root=new FrameLayout(this); root.setBackgroundColor(Ui.INK); setContentView(root);
         stack=new LinearLayout(this); stack.setOrientation(LinearLayout.VERTICAL);
         root.addView(stack);
@@ -148,7 +148,7 @@ public final class Browser extends Activity {
         home=new ScrollView(this);home.setVerticalScrollBarEnabled(false);home.setFillViewport(true);
         LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);Ui.open(home,body);
         home.addView(body);stack.addView(home,new LinearLayout.LayoutParams(-1,0,1));
-        LinearLayout.LayoutParams hero=new LinearLayout.LayoutParams(-1,dp(154));
+        LinearLayout.LayoutParams hero=new LinearLayout.LayoutParams(-1,dp(142));
         hero.setMargins(dp(18),dp(6),dp(18),dp(10));body.addView(hint,hero);
         quick=new LinearLayout(this);quick.setPadding(dp(18),dp(4),dp(18),dp(4));Ui.open(quick);body.addView(quick,new LinearLayout.LayoutParams(-1,-2));
         LinearLayout saved=bar;bar=quick;
@@ -160,17 +160,18 @@ public final class Browser extends Activity {
         nav("Điện thoại",R.drawable.ic_phone,()->Bridge.menu(this));
         mode=nav(Quick.mode(this),R.drawable.ic_speed,()->Quick.options(this,()->{mode.setText(Quick.mode(this));hint.refresh();}));
         TextView a=heading(body,"Kênh gợi ý");lounge=new Lounge(this);lounge.label=a;body.addView(lounge,new LinearLayout.LayoutParams(-1,-2));
+        TextView w=heading(body,"Tiếp tục xem");watch=new Watch(this);watch.label=w;body.addView(watch,new LinearLayout.LayoutParams(-1,-2));
         TextView b=heading(body,"Thư mục phim");shelf=new Shelf(this);shelf.label=b;body.addView(shelf,new LinearLayout.LayoutParams(-1,-2));
         bar=saved;
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN|WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
-        index=new Index(this);home();
+        home();
     }
     private void help(){
         new AlertDialog.Builder(this).setTitle("Xem video")
              .setMessage("Chọn Mic để nói tiếng Việt. Chọn Tìm để mở kết quả web. Trong thư mục, Mic lọc tên phim.\n\nKhi ẩn thanh điều khiển, OK phát hoặc tạm dừng, ← → tua 10 giây, ↑ thông tin, ↓ tùy chọn. Menu mở tùy chọn phát. Nhấn Back để ẩn điều khiển trước khi thoát.")
              .setPositiveButton("Đã hiểu",null).show();
     }
-    void updateHome(){hint.refresh();if(shelf.visible)lounge.refresh();}
+    void updateHome(){hint.refresh();if(shelf.visible){lounge.refresh();watch.refresh();}}
     void pasteLink(){
         ClipboardManager cm=getSystemService(ClipboardManager.class);
         ClipData clip=cm==null?null:cm.getPrimaryClip();
@@ -253,7 +254,7 @@ public final class Browser extends Activity {
         if(web!=null){
             WebView old=web;web=null;stack.removeView(old);old.stopLoading();old.destroy();
         }
-        shelf.visible=true;shelf.refresh();lounge.refresh();
+        shelf.visible=true;shelf.refresh();lounge.refresh();watch.refresh();
         home.setVisibility(View.VISIBLE);home.scrollTo(0,0);shield.setVisibility(View.GONE);
         hint.refresh();
         address.setText("");quick.getChildAt(0).requestFocus();
@@ -361,7 +362,7 @@ public final class Browser extends Activity {
     }
     @Override public void onTrimMemory(int level){
         super.onTrimMemory(level);
-        if(level>=TRIM_MEMORY_RUNNING_LOW){hosts.clear();if(web!=null)web.clearCache(false);}
+        if(level>=TRIM_MEMORY_RUNNING_LOW){hosts.clear();Art.trim();if(web!=null)web.clearCache(false);}
     }
     @Override protected void onPause(){Remote.leave(this);Updates.foreground=false;if(web!=null){web.onPause();if(playing)web.pauseTimers();}super.onPause();}
     @Override protected void onResume(){super.onResume();Remote.enter(this);Updates.foreground=true;updates.resume();updateHome();if(web!=null){web.resumeTimers();web.onResume();}}

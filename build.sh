@@ -29,7 +29,7 @@ cd ..
 gradle --no-daemon :app:assembleRelease
 out=app/build/outputs/apk/release
 rm -rf dist && mkdir dist
-name="${VELA_NAME:-1.4}"
+name="${VELA_NAME:-1.5}"
 cp "$out/app-universal-release.apk" "dist/VelaTV-$name.apk"
 cp "$out/app-arm64-v8a-release.apk" "dist/VelaTV-$name-ARM64.apk"
 cp "$out/app-armeabi-v7a-release.apk" "dist/VelaTV-$name-ARM32.apk"
