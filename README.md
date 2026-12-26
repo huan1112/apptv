@@ -64,7 +64,7 @@ Thiếu secret thì workflow chỉ tạo APK thử trong Artifacts. Android ch�
 
 ## Kết nối tài khoản
 
-- **Google**: bật Drive API trong Google Cloud, thêm quyền `drive.readonly`, tạo OAuth client loại Android với package `vn.vela.tv` và SHA-1 hiện ở *Tài khoản → Cấu hình*. TV cần Google Play Services. Đổi khóa ký thì phải thêm SHA-1 mới.
+- **Google**: bật Drive API trong Google Cloud, thêm quyền `drive.readonly`, tạo OAuth client loại Android với package `vn.vela.tv` và SHA-1 hiện ở *Tài khoản → Cấu hình*. TV cần Google Play Services. Đổi khóa ký thì phải thêm SHA-1 mới. SHA-1 của khóa phát hành hiện tại: `36:0E:73:A2:03:0B:C4:1D:6D:57:C3:EF:B0:42:AC:D2:11:A3:81:D1`. Trạng thái *Testing* chỉ cho quyền 7 ngày rồi phải đồng ý lại; bấm *Publish app* để khỏi lặp (dùng riêng thì Google không bắt xác minh, chỉ hiện cảnh báo).
 - **OneDrive**: tạo ứng dụng trong Microsoft Entra, bật *Allow public client flows*, quyền `Files.Read`, nhập Client ID vào *Tài khoản → Cấu hình*.
 
 ## Điều khiển

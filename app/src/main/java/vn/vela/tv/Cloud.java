@@ -191,14 +191,21 @@ public final class Cloud extends Activity {
         try{
             Identity.getAuthorizationClient(this).authorize(ask())
                 .addOnSuccessListener(r->{if(seq==generation)handleGoogle(r);})
-                .addOnFailureListener(e->{if(seq==generation)googleError();});
-        }catch(RuntimeException|LinkageError e){googleError();}
+                .addOnFailureListener(e->{if(seq==generation)googleError(e);});
+        }catch(RuntimeException|LinkageError e){googleError(e);}
     }
-    private void googleError(){status.setText("Chưa cấp được quyền. Kiểm tra Google Play Services, tài khoản thử, Drive API và SHA-1 trong Cấu hình.");}
+    private void googleError(){googleError(null);}
+    /** The number from Google tells a setup mistake from a refusal, so it stays on screen. */
+    private void googleError(Throwable e){
+        int code=e instanceof com.google.android.gms.common.api.ApiException?((com.google.android.gms.common.api.ApiException)e).getStatusCode():0;
+        status.setText((code==10?"Google không nhận bản cài này: kiểm tra tên gói vn.vela.tv và SHA-1 trong Cấu hình."
+            :"Chưa cấp được quyền. Kiểm tra Google Play Services, tài khoản thử, Drive API và SHA-1 trong Cấu hình.")
+            +(code==0?"":"  (mã "+code+")")+"  •  Vela TV "+Guest.version(this));
+    }
     private void handleGoogle(AuthorizationResult r){
         if(r.hasResolution()){
             try{startIntentSenderForResult(r.getPendingIntent().getIntentSender(),40,null,0,0,0);}
-            catch(Exception e){googleError();}
+            catch(Exception e){googleError(e);}
         }else if(r.getAccessToken()!=null && r.getGrantedScopes().contains(SCOPE)){
             token=r.getAccessToken();getPreferences(0).edit().putBoolean("google",true).apply();
             if(trail.isEmpty())signedIn();else open(trail.peek());
@@ -211,7 +218,7 @@ public final class Cloud extends Activity {
             try{
                 if(result!=RESULT_OK||data==null){googleError();return;}
                 handleGoogle(Identity.getAuthorizationClient(this).getAuthorizationResultFromIntent(data));
-            }catch(Exception e){googleError();}
+            }catch(Exception e){googleError(e);}
         }
     }
     private JSONObject request(Request req)throws Exception{
