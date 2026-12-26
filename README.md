@@ -22,6 +22,7 @@ Trình duyệt web, xem phim Google Drive / OneDrive và truyền hình cho Andr
 - Phim đang xem dở được gửi lên hàng "Xem tiếp" của màn hình chính TV, nếu TV cho phép.
 - Phim Drive: sửa trang xác nhận tải tệp lớn; Google từ chối thì ghi lý do và mở trình phát Drive.
 - `tests/` chạy tự động trước khi build ra APK.
+- Trang chủ có hàng *Phim thuyết minh*: kênh YouTube của iQIYI và YOUKU, mở bằng ứng dụng YouTube trên TV (danh sách ở `Dubbed.java`).
 
 ## Có gì mới ở 1.4
 

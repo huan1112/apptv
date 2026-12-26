@@ -164,6 +164,7 @@ public final class Browser extends Activity {
         mode=nav(Quick.mode(this),R.drawable.ic_speed,()->Quick.options(this,()->{mode.setText(Quick.mode(this));hint.refresh();}));
         TextView a=heading(body,"Kênh gợi ý");lounge=new Lounge(this);lounge.label=a;body.addView(lounge,new LinearLayout.LayoutParams(-1,-2));
         TextView w=heading(body,"Tiếp tục xem");watch=new Watch(this);watch.label=w;body.addView(watch,new LinearLayout.LayoutParams(-1,-2));
+        heading(body,"Phim thuyết minh  ·  kênh chính thức trên YouTube");body.addView(new Dubbed(this),new LinearLayout.LayoutParams(-1,-2));
         TextView b=heading(body,"Thư mục phim");shelf=new Shelf(this);shelf.label=b;body.addView(shelf,new LinearLayout.LayoutParams(-1,-2));
         bar=saved;
         pointer=new Pointer(this);root.addView(pointer,new FrameLayout.LayoutParams(-1,-1));
