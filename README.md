@@ -16,7 +16,7 @@ Trình duyệt web, xem phim Google Drive / OneDrive và truyền hình cho Andr
 
 ## Sửa đổi ngày 26/12
 
-- Truyền hình bỏ hẳn việc mở trang web của đài; phím Phát/Dừng dùng được khi xem TV.
+- Truyền hình không còn hiện trang web của đài, link của đài được lấy ngầm; phím Phát/Dừng dùng được khi xem TV.
 - Phim mở từ mục Tài khoản được nhớ chỗ xem và hiện ở *Tiếp tục xem*.
 - Trình duyệt có con trỏ điều khiển bằng phím mũi tên (nút *Chuột*).
 - Phim đang xem dở được gửi lên hàng "Xem tiếp" của màn hình chính TV, nếu TV cho phép.
@@ -32,7 +32,7 @@ Trình duyệt web, xem phim Google Drive / OneDrive và truyền hình cho Andr
 - Mục Tài khoản duyệt được Drive của tôi, Được chia sẻ với tôi, Bộ nhớ dùng chung và cây thư mục OneDrive. Phiên Google tự nối lại.
 
 **Truyền hình**
-- Kênh chỉ phát từ link IPTV, không mở trang web. Đang xem mà khựng, Vela nối lại đúng nguồn đó một lần rồi mới sang nguồn kế. Không vượt DRM, đăng nhập hay giới hạn vùng.
+- Kênh phát bằng link IPTV. Khi mọi link lỗi, kênh có sẵn lấy link từ trang chính thức của đài; trang chạy ngầm, không hiện lên. Đang xem mà khựng, Vela nối lại đúng nguồn đó một lần rồi mới sang nguồn kế. Không vượt DRM, đăng nhập hay giới hạn vùng.
 - Đài miễn phí: chọn nhóm trong Truyền hình → "＋ Đài miễn phí". Có sẵn Đài tỉnh, Tin tức quốc tế; thêm được Hàn, Nhật, Trung, Đài Loan, Thái, Singapore, Pháp, Đức, Anh, Mỹ, Úc. Danh sách lấy từ kho công khai iptv-org, tự làm mới ba ngày một lần, bỏ các máy chủ phát lại đã biết. Đài không phát được bị làm mờ trong 24 giờ.
 - Kênh chia nhóm VTV, HTV, Vĩnh Long, SCTV, VTC, Quốc gia và Hà Nội, Đài tỉnh. Kênh trùng tên được gộp thành một, giữ tất cả nguồn (có sẵn, kho công khai, M3U bạn nhập). Nguồn lỗi thì tự sang nguồn kế, nguồn chạy tốt được nhớ cho lần sau. OK → *Chọn nguồn* để đổi tay.
 - Nhập M3U tối đa 400 kênh HTTPS, tự mở danh sách `.m3u` lồng nhau. Dán link `.m3u` vào thanh địa chỉ cũng được.

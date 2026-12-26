@@ -22,6 +22,7 @@ bash build.sh          # ra dist/VelaTV-<bản>.apk, -ARM64.apk, -ARM32.apk
 - `native/src`: lõi Rust đọc trang Drive, M3U, kho đài miễn phí.
 - `Browser` trang chủ và trình duyệt; `Guest`, `LibraryPanel`, `Index`, `Catalog` cho Drive; `Cinema`, `VlcScreen` phát phim.
 - `LiveTV` màn truyền hình; `TvBook` danh sách kênh, gộp nguồn, nhóm, lịch phát; `Channels` 18 kênh có sẵn.
+- `HiddenPage` đọc link luồng từ trang của đài mà không hiện trang (chỉ khi link IPTV hỏng, kênh có sẵn).
 - `Recovery` nối lại nguồn TV; `CloudRef` địa chỉ phim tài khoản trong lịch sử; `Pointer`, `Steer` con trỏ; `HomeRow` hàng xem tiếp của TV.
 - `Art`, `Poster`, `Watch`, `Shelf`: ảnh và các hàng ở trang chủ. `Updates`, `Release`: cập nhật trong ứng dụng.
 
@@ -42,7 +43,7 @@ bash build.sh          # ra dist/VelaTV-<bản>.apk, -ARM64.apk, -ARM32.apk
 4. Chưa thử phát phim Drive, đăng nhập Google và OneDrive. SHA-1 của khóa ký mới cần thêm vào Google OAuth (xem trong Tài khoản → Cấu hình).
 5. Logo mới thử bằng ảnh giả. Màn "Chọn nguồn" chưa xem được trên máy ảo.
 6. Thử trên TV thật: con trỏ, hàng "Xem tiếp" ở màn hình chính (Google TV có thể không nhận app cài tay), phim tài khoản, phim Drive từng báo "Máy chủ trả về trang web" (chưa tái hiện được vì máy dựng không vào được Drive).
-7. TV chỉ còn link IPTV. Danh sách công khai iptv-org chủ yếu là máy chủ phát lại, bị `tv.rs` loại, nên một số kênh VTV/HTV có thể không còn link chạy được.
+7. TV phát link IPTV, hỏng thì lấy link đài chạy ngầm (chưa thử với trang thật). Danh sách công khai iptv-org chủ yếu là máy chủ phát lại, bị `tv.rs` loại, nên một số kênh VTV/HTV có thể không còn link chạy được.
 
 ## Lỗi và điểm cần biết
 

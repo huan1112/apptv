@@ -55,7 +55,11 @@ public final class LiveTV extends Activity {
     void pauseTv(){if(player!=null){if(player.getPlayWhenReady())player.pause();else player.play();}}
     private boolean active;
     private androidx.media3.datasource.okhttp.OkHttpDataSource.Factory http;
-    // Channels play only from stream addresses. No broadcaster web page is ever opened.
+    // Only streams are played. No web page is ever shown.
+    private HiddenPage hunt;
+    private boolean asked;
+    /** Set while playing the address read from the broadcaster; kept in RAM only, it usually expires. */
+    private java.util.Map<String,String> headers;
     private final Recovery recovery=new Recovery();
     private String[] counted;
     private final Runnable settled=recovery::stable;
@@ -184,11 +188,34 @@ public final class LiveTV extends Activity {
     };
     private ExoPlayer player;
     private void unavailable(int n){
+        disarm();
+        // Last resort for the built-in channels: the broadcaster's own stream, read without showing its page.
+        // Asked once per viewing, and again when a link that had been playing steadily expires.
+        if(n<Channels.names.length&&(!asked||recovery.proven)&&online()){askBroadcaster(n);return;}
+        gaveUp(n);
+    }
+    private void askBroadcaster(int n){
+        asked=true;
+        // This source is finished with, its listener must not report again.
+        if(listener!=null&&player!=null){player.removeListener(listener);player.stop();}
+        listener=null;switches.reset();
+        badge(book.label(n)+"  ·  Đang lấy link của đài…",0);
+        try{
+            hunt=HiddenPage.open(this,root,Channels.url(n),new HiddenPage.Result(){
+                @Override public void found(String url,java.util.Map<String,String> seen){
+                    hunt=null;if(!active||last!=n)return;
+                    headers=seen;sources=new String[]{url};attempt=0;startSource(n);
+                }
+                @Override public void missing(){hunt=null;if(active&&last==n)gaveUp(n);}
+            });
+        }catch(RuntimeException e){gaveUp(n);}  // A TV without a working WebView.
+    }
+    private void cancelHunt(){if(hunt!=null){hunt.close();hunt=null;}}
+    private void gaveUp(int n){
         // Stay on the channel so the remote can move on without going back to the guide.
         boolean net=online();
         if(net&&!recovery.proven&&n>=Channels.names.length)book.mark(n,true);
-        disarm();
-        badge(book.label(n)+(net?"  ·  Các link IPTV hiện không phát được  ·  ▲▼ đổi kênh  ·  OK tùy chọn":"  ·  TV đang mất mạng  ·  OK để thử lại"),0);
+        badge(book.label(n)+(net?"  ·  Kênh này hiện không phát được  ·  ▲▼ đổi kênh  ·  OK tùy chọn":"  ·  TV đang mất mạng  ·  OK để thử lại"),0);
     }
     /** A channel is only blamed when the TV itself is online. */
     private boolean online(){
@@ -225,7 +252,7 @@ public final class LiveTV extends Activity {
     private void surf(int step){
         cancelDigits();int n=next(switches.target<0?last:switches.target,step);switches.target=n;
         root.removeCallbacks(tune);
-        disarm();
+        disarm();cancelHunt();
         badge(book.label(n),0);
         root.postDelayed(tune,Tuning.SURF_MS);
     }
@@ -275,19 +302,20 @@ public final class LiveTV extends Activity {
         cancelDigits();book.cancel();
         if(last!=n){previous=last;getPreferences(0).edit().putString("previousKey",book.key(previous)).apply();}
         preferred=book.p.getInt("best."+book.key(n),0);
+        asked=false;headers=null;
         sources=book.links(n,preferred);attempt=0;startSource(n);
     }
     private void startSource(int n){
         if(player==null)release();
-        root.removeCallbacks(tune);root.removeCallbacks(settled);switches.reset();disarm();
+        root.removeCallbacks(tune);root.removeCallbacks(settled);switches.reset();disarm();cancelHunt();
         if(counted!=sources){counted=sources;recovery.reset();}
         final long stamp=switches.generation;
         last=n;direct=true;readyOnce=false;
         try{
             if(player==null)setup();
-            final ExoPlayer ex=player;http.setDefaultRequestProperties(java.util.Collections.singletonMap("User-Agent","VelaTV/1.5"));
+            final ExoPlayer ex=player;http.setDefaultRequestProperties(headers!=null?headers:java.util.Collections.singletonMap("User-Agent","VelaTV/1.5"));
             if(listener!=null)ex.removeListener(listener);
-            badge(book.label(n)+("  ·  Nguồn "+(attempt+1)+" / "+sources.length),0);
+            badge(book.label(n)+(headers!=null?"  ·  Link của đài":"  ·  Nguồn "+(attempt+1)+" / "+sources.length),0);
             androidx.media3.common.MediaItem.Builder item=new androidx.media3.common.MediaItem.Builder().setUri(sources[attempt]);
             if(sources[attempt].matches("(?i).*(#hls|\\.m3u8([?#].*)?)"))item.setMimeType(androidx.media3.common.MimeTypes.APPLICATION_M3U8);
             ex.setMediaItem(item.build());
@@ -309,7 +337,7 @@ public final class LiveTV extends Activity {
                     root.removeCallbacks(settled);
                     if(!playing)return;
                     disarm();readyOnce=true;root.postDelayed(settled,Recovery.STABLE_MS);
-                    book.p.edit().putInt("best."+book.key(n),(preferred+attempt)%sources.length).apply();
+                    if(headers==null)book.p.edit().putInt("best."+book.key(n),(preferred+attempt)%sources.length).apply();
                     book.p.edit().putInt("recent",n).apply();
                     remember(n);book.mark(n,false);
                     showFormat();
@@ -345,7 +373,7 @@ public final class LiveTV extends Activity {
         for(int i=0;i<all.length;i++)names[i]="Nguồn "+(i+1)+"  ·  "+Uri.parse(all[i]).getHost();
         new android.app.AlertDialog.Builder(this).setTitle(book.label(n)).setSingleChoiceItems(names,now,(d,i)->{
             d.dismiss();if(!active||last!=n)return;
-            preferred=i;sources=book.links(n,i);attempt=0;startSource(n);
+            preferred=i;asked=false;headers=null;sources=book.links(n,i);attempt=0;startSource(n);
         }).show();
     }
     private void disarm(){if(timeout!=null)root.removeCallbacks(timeout);timeout=null;}
@@ -366,7 +394,7 @@ public final class LiveTV extends Activity {
         });
     }
     private void stopPlayer(){
-        root.removeCallbacks(tune);root.removeCallbacks(hide);root.removeCallbacks(settled);switches.reset();disarm();
+        root.removeCallbacks(tune);root.removeCallbacks(hide);root.removeCallbacks(settled);switches.reset();disarm();cancelHunt();
         if(player!=null&&listener!=null)player.removeListener(listener);
         listener=null;
         if(dialog!=null){dialog.dismiss();dialog=null;}
