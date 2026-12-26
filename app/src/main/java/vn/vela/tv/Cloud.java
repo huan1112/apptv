@@ -41,10 +41,10 @@ public final class Cloud extends Activity {
     }
     private final ArrayDeque<Place> trail=new ArrayDeque<>();
     private static final class Item {
-        final String title,url;
+        final String title,url,id;
         final long size;
         final boolean folder;
-        Item(String n,String u,long b,boolean f){title=n;url=u;size=b;folder=f;}
+        Item(String n,String u,long b,boolean f,String i){title=n;url=u;size=b;folder=f;id=i;}
         public String toString(){return (folder?"▸  ":"▶  ")+title+(size>0?"    •    "+String.format(Locale.US,"%.1f MB",size/1e6):"");}
     }
     // Credentials stay in this process. Only the exact selected resource gets the bearer header.
@@ -107,15 +107,57 @@ public final class Cloud extends Activity {
             Item file=movies.get(index);
             if(!trail.isEmpty())trail.peek().row=index;
             if(file.folder){enter(new Place(file.title,file.url,null));return;}
-            active=new Session(HttpUrl.get(file.url).toString(),token);
-            startActivityForResult(new Intent(this,Cinema.class).setData(Uri.parse(file.url))
-                .putExtra("cloud",true).putExtra("bytes",file.size),41);
+            open(file);
+        });
+        // Opened from "continue watching": sign in, then play that one film.
+        CloudRef ref=state==null?CloudRef.parse(getIntent().getStringExtra("resume")):null;
+        if(ref!=null){
+            pending=ref;resumed=true;
+            if(ref.google)loginGoogle();else loginMicrosoft();
+        }
+    }
+    private CloudRef pending;
+    private boolean resumed;
+    private static String media(boolean g,String id){
+        return g?G+"/"+Uri.encode(id)+"?alt=media&supportsAllDrives=true":M+"/items/"+Uri.encode(id)+"/content";
+    }
+    /** Ask where to start when this film was watched before. */
+    private void open(Item file){
+        String link=CloudRef.link(google,file.id);
+        if(link!=null&&Quick.settings(this).getBoolean("remember",true))
+            for(History.Entry e:History.read(this))if(link.equals(e.link)){
+                History.ask(this,e,pos->play(file,pos));return;
+            }
+        play(file,0);
+    }
+    private void play(Item file,long pos){
+        if(token==null)return;
+        active=new Session(HttpUrl.get(file.url).toString(),token);
+        Intent next=new Intent(this,Cinema.class).setData(Uri.parse(file.url))
+            .putExtra("cloud",true).putExtra("bytes",file.size).putExtra("startAt",pos);
+        String link=CloudRef.link(google,file.id);
+        if(link!=null)next.putExtra("historyLink",link).putExtra("historyTitle",file.title);
+        startActivityForResult(next,41);
+    }
+    private void signedIn(){
+        CloudRef ref=pending;
+        if(ref==null||ref.google!=google){pending=null;resumed=false;home();return;}
+        pending=null;
+        String access=token;int seq=generation;long pos=getIntent().getLongExtra("pos",0);
+        status.setText("Đang mở lại phim…");
+        job=worker.submit(()->{
+            try{
+                String about=ref.google?G+"/"+Uri.encode(ref.id)+"?fields=name,size&supportsAllDrives=true":M+"/items/"+Uri.encode(ref.id)+"?$select=name,size";
+                JSONObject f=request(new Request.Builder().url(about).header("Authorization","Bearer "+access).build());
+                Item item=new Item(f.getString("name"),media(ref.google,ref.id),f.optLong("size",0),false,ref.id);
+                ui(seq,()->play(item,pos));
+            }catch(Exception e){ui(seq,()->{resumed=false;home();Quick.say(this,"Không mở lại được phim này. Kiểm tra tài khoản và quyền xem.");});}
         });
     }
     @Override protected void onStart(){
         super.onStart();
         // Permission was already given on this TV, reconnect without another tap.
-        if(token==null&&job==null&&getPreferences(0).getBoolean("google",false))loginGoogle();
+        if(!resumed&&token==null&&job==null&&getPreferences(0).getBoolean("google",false))loginGoogle();
     }
     private void settings(){
         EditText id=new EditText(this);id.setHint("Microsoft Application (client) ID");id.setSingleLine();
@@ -159,12 +201,12 @@ public final class Cloud extends Activity {
             catch(Exception e){googleError();}
         }else if(r.getAccessToken()!=null && r.getGrantedScopes().contains(SCOPE)){
             token=r.getAccessToken();getPreferences(0).edit().putBoolean("google",true).apply();
-            if(trail.isEmpty())home();else open(trail.peek());
+            if(trail.isEmpty())signedIn();else open(trail.peek());
         }else googleError();
     }
     @Override protected void onActivityResult(int code,int result,Intent data){
         super.onActivityResult(code,result,data);
-        if(code==41){active=null;return;}
+        if(code==41){active=null;if(resumed)finish();return;}
         if(code==40 && google){
             try{
                 if(result!=RESULT_OK||data==null){googleError();return;}
@@ -198,7 +240,7 @@ public final class Cloud extends Activity {
                         .add("client_id",id).add("grant_type","urn:ietf:params:oauth:grant-type:device_code")
                         .add("device_code",device.getString("device_code")).build()).build());
                     if(result.has("access_token")){
-                        String t=result.getString("access_token");ui(seq,()->{token=t;home();});return;
+                        String t=result.getString("access_token");ui(seq,()->{token=t;signedIn();});return;
                     }
                     String err=result.optString("error");
                     if(err.equals("slow_down"))wait+=5;
@@ -247,9 +289,9 @@ public final class Cloud extends Activity {
         int seq=++generation;if(job!=null)job.cancel(true);
         movies.clear();results.setAdapter(null);
         if(first==null){
-            movies.add(new Item("Drive của tôi","root",0,true));
-            movies.add(new Item("Được chia sẻ với tôi","shared",0,true));
-            movies.add(new Item("Bộ nhớ dùng chung","drives",0,true));
+            movies.add(new Item("Drive của tôi","root",0,true,"root"));
+            movies.add(new Item("Được chia sẻ với tôi","shared",0,true,"shared"));
+            movies.add(new Item("Bộ nhớ dùng chung","drives",0,true,"drives"));
             show(p,"Chọn nơi cần mở");return;
         }
         status.setText("Đang đọc "+p.title+"…");
@@ -274,8 +316,8 @@ public final class Cloud extends Activity {
                             dir=f.has("folder");JSONObject file=f.optJSONObject("file");mime=file==null?"":file.optString("mimeType");
                         }
                         if(id.isEmpty())continue;
-                        if(dir)found.add(new Item(name,id,0,true));
-                        else if(film(mime,name))found.add(new Item(name,g?G+"/"+Uri.encode(id)+"?alt=media&supportsAllDrives=true":M+"/items/"+Uri.encode(id)+"/content",f.optLong("size",0),false));
+                        if(dir)found.add(new Item(name,id,0,true,id));
+                        else if(film(mime,name))found.add(new Item(name,media(g,id),f.optLong("size",0),false,id));
                     }
                     String more=data.optString(g?"nextPageToken":"@odata.nextLink","");
                     page=more.isEmpty()?null:g?first+"&pageToken="+Uri.encode(more):more;

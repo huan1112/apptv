@@ -61,16 +61,22 @@ final class PublicDrive {
             Map<String,String> values=new HashMap<>();
             while(fields.find()){
                 String t=fields.group(),v=attr(t,"value");
-                if(attr(t,"type").equalsIgnoreCase("hidden") && v.matches("[A-Za-z0-9_-]{1,240}"))
+                // Google's "at" token carries a colon. Dropping it brings the warning page back instead of the film.
+                if(attr(t,"type").equalsIgnoreCase("hidden") && v.matches("[A-Za-z0-9_:.-]{1,240}"))
                     values.put(attr(t,"name"),v);
             }
             if(!id.equals(values.get("id")) || !"download".equals(values.get("export")) || !values.containsKey("confirm"))return null;
             StringBuilder result=new StringBuilder(download());
             for(String k:Arrays.asList("confirm","uuid","at"))if(values.containsKey(k))
-                result.append("&").append(k).append("=").append(values.get(k));
+                result.append("&").append(k).append("=").append(values.get(k).replace(":","%3A"));
             return result.toString();
         }
         return null;
+    }
+    /** The heading of a page Google sent instead of a file, to tell the viewer why. */
+    static String pageTitle(String page){
+        Matcher m=Pattern.compile("<title[^>]*>([^<]{1,120})</title>",Pattern.CASE_INSENSITIVE).matcher(page);
+        return m.find()?m.group(1).replaceAll("\\s+"," ").trim():"";
     }
     @Override public String toString(){return (folder?"▸  ":"▶  ")+title;}
 }

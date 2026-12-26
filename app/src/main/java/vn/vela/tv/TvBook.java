@@ -161,7 +161,6 @@ final class TvBook {
     }
     void cancel(){if(job!=null)job.cancel();job=null;}
     private static final java.util.regex.Pattern PLAIN=java.util.regex.Pattern.compile("(?i).*\\.(m3u8|mpd|mp4|ts|mkv)([?#].*)?");
-    boolean origin(){return p.getBoolean("origin",false);}
     void ask(boolean guide,String text){
         EditText url=new EditText(a);url.setSingleLine();url.setHint("https://…");url.setText(text);
         new AlertDialog.Builder(a).setTitle(guide?"XMLTV hoặc XMLTV.GZ":"Nhập kênh từ HTTPS").setView(url)
@@ -185,9 +184,8 @@ final class TvBook {
         return out.toString();
     }
     void menu(){
-        new AlertDialog.Builder(a).setTitle("IPTV và lịch phát sóng").setItems(new String[]{"Đài miễn phí  ·  chọn nhóm","Nhập danh sách M3U / M3U8","Lịch phát sóng","Xóa kênh riêng","Xóa lịch",origin()?"Ưu tiên link gốc của đài  ·  Bật":"Ưu tiên link gốc của đài  ·  Tắt"},(d,i)->{
+        new AlertDialog.Builder(a).setTitle("IPTV và lịch phát sóng").setItems(new String[]{"Đài miễn phí  ·  chọn nhóm","Nhập danh sách M3U / M3U8","Lịch phát sóng","Xóa kênh riêng","Xóa lịch"},(d,i)->{
             if(i==0){freeMenu();return;}
-            if(i==5){p.edit().putBoolean("origin",!origin()).apply();Quick.say(a,origin()?"Lấy link từ trang của đài trước, mở kênh chậm hơn vài giây":"Dùng nguồn có sẵn trước, lấy link gốc khi nguồn lỗi");return;}
             if(i>=3){
                 new AlertDialog.Builder(a).setMessage(i==3?"Xóa danh sách đã nhập?":"Xóa lịch đã lưu?").setNegativeButton("Hủy",null).setPositiveButton("Xóa",(x,y)->{cancel();(i==3?p:guide).edit().remove(i==3?"custom":"epg").apply();a.reload();}).show();return;
             }

@@ -7,16 +7,11 @@ import android.graphics.drawable.*;
 import android.net.Uri;
 import android.os.Bundle;
 import android.view.*;
-import android.webkit.*;
 import android.widget.*;
 
 public final class LiveTV extends Activity {
     private FrameLayout root;
     private LinearLayout page;
-    private WebView web;
-    private View full;
-    private WebChromeClient.CustomViewCallback callback;
-    private ProgressBar loading;
     private int last,previous=-1,attempt,preferred;
     TvBook book;
     String[] sources;
@@ -37,8 +32,8 @@ public final class LiveTV extends Activity {
     private void renew(String key){book=new TvBook(this);last=book.find(key,last<Channels.names.length?last:0);stale=false;}
     /** New free channels arrived: show them now in the guide, or next time it opens. */
     /** The schedule changed. Only the visible cards are redrawn. */
-    void guideReady(){if(web==null&&!direct)cards.notifyDataSetChanged();}
-    void freshen(){if(web!=null||direct){stale=true;return;}String key=book.key(last),before=previous<0?null:book.key(previous);renew(key);previous=before==null?-1:book.find(before,0);guide();}
+    void guideReady(){if(!direct)cards.notifyDataSetChanged();}
+    void freshen(){if(direct){stale=true;return;}String key=book.key(last),before=previous<0?null:book.key(previous);renew(key);previous=before==null?-1:book.find(before,0);guide();}
     private void remember(int n){getPreferences(0).edit().putInt("last",n).putString("lastKey",book.key(n)).apply();}
     private int next(int from,int step){
         int at=order.indexOf(from);if(at<0||order.size()<2)return book.shift(from,step);
@@ -59,27 +54,11 @@ public final class LiveTV extends Activity {
     }
     void pauseTv(){if(player!=null){if(player.getPlayWhenReady())player.pause();else player.play();}}
     private boolean active;
-    // Address the broadcaster's own page asks for. Kept in RAM only, it usually expires.
-    private boolean origin,originFailed;
-    private volatile boolean probing;
-    private java.util.Map<String,String> headers=java.util.Collections.emptyMap();
     private androidx.media3.datasource.okhttp.OkHttpDataSource.Factory http;
-    private final Runnable probeEnd=()->{if(probing&&web!=null&&active)probeFailed(last);};
-    private void probeFailed(int n){
-        probing=false;origin=false;originFailed=true;
-        if(book.origin()){sources=book.links(n,preferred);attempt=0;startSource(n);}
-        else if(web==null)website(n,false);
-        else{loading.setVisibility(View.INVISIBLE);note("Đang xem trên trang của đài");}
-    }
-    private void fromSite(int n,WebView owner,String url,java.util.Map<String,String> seen,String agent){
-        if(web!=owner||!active)return;
-        java.util.Map<String,String> h=new java.util.HashMap<>();h.put("User-Agent",agent);
-        for(java.util.Map.Entry<String,String> e:seen.entrySet())
-            if("Referer".equalsIgnoreCase(e.getKey()))h.put("Referer",e.getValue());
-            else if("Origin".equalsIgnoreCase(e.getKey()))h.put("Origin",e.getValue());
-        if(!h.containsKey("Referer"))h.put("Referer",Channels.url(n));
-        headers=h;origin=true;sources=new String[]{url};attempt=0;startSource(n);
-    }
+    // Channels play only from stream addresses. No broadcaster web page is ever opened.
+    private final Recovery recovery=new Recovery();
+    private String[] counted;
+    private final Runnable settled=recovery::stable;
     private int dp(int x){return Math.round(x*getResources().getDisplayMetrics().density);}
     private Button button(String title,Runnable action){
         Button b=new Button(this);b.setText(title);Ui.card(b,Ui.PANEL,Ui.TEXT);b.setTextSize(14);
@@ -87,13 +66,6 @@ public final class LiveTV extends Activity {
     }
     private TextView label(String text,int size,int color){
         TextView t=new TextView(this);t.setTextColor(color);t.setTextSize(size);t.setText(text);t.setGravity(Gravity.CENTER_VERTICAL);return t;
-    }
-    private LinearLayout row(LinearLayout parent){
-        LinearLayout box=new LinearLayout(this);box.setGravity(Gravity.CENTER_VERTICAL);parent.addView(box,-1,-2);return box;
-    }
-    private void cell(LinearLayout line,View b,int height,float weight){
-        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(height),weight);
-        p.setMargins(dp(4),dp(4),dp(4),dp(4));line.addView(b,p);
     }
     @Override public void onCreate(Bundle state){
         super.onCreate(state);root=new FrameLayout(this);root.setBackgroundColor(Ui.INK);setContentView(root);
@@ -212,14 +184,11 @@ public final class LiveTV extends Activity {
     };
     private ExoPlayer player;
     private void unavailable(int n){
-        if(origin){probeFailed(n);return;}
-        if(n<Channels.names.length){note(originFailed?"Đang mở trang xem kênh":"Đang lấy link gốc từ trang của đài…");website(n,!originFailed);}
-        else{
-            // Stay on the channel so the remote can move on without going back to the guide.
-            boolean net=online();if(net)book.mark(n,true);
-            attempt=Math.max(0,sources.length-1);disarm();
-            badge(book.label(n)+(net?"  ·  Đài hiện không phát được  ·  ▲▼ đổi kênh  ·  OK tùy chọn":"  ·  TV đang mất mạng  ·  OK để thử lại"),0);
-        }
+        // Stay on the channel so the remote can move on without going back to the guide.
+        boolean net=online();
+        if(net&&!recovery.proven&&n>=Channels.names.length)book.mark(n,true);
+        disarm();
+        badge(book.label(n)+(net?"  ·  Các link IPTV hiện không phát được  ·  ▲▼ đổi kênh  ·  OK tùy chọn":"  ·  TV đang mất mạng  ·  OK để thử lại"),0);
     }
     /** A channel is only blamed when the TV itself is online. */
     private boolean online(){
@@ -306,21 +275,19 @@ public final class LiveTV extends Activity {
         cancelDigits();book.cancel();
         if(last!=n){previous=last;getPreferences(0).edit().putString("previousKey",book.key(previous)).apply();}
         preferred=book.p.getInt("best."+book.key(n),0);
-        origin=false;originFailed=false;
-        if(book.origin()&&n<Channels.names.length){website(n,true);return;}
         sources=book.links(n,preferred);attempt=0;startSource(n);
     }
     private void startSource(int n){
         if(player==null)release();
-        if(!origin)headers=java.util.Collections.singletonMap("User-Agent","VelaTV/1.5");
-        root.removeCallbacks(tune);switches.reset();disarm();
+        root.removeCallbacks(tune);root.removeCallbacks(settled);switches.reset();disarm();
+        if(counted!=sources){counted=sources;recovery.reset();}
         final long stamp=switches.generation;
         last=n;direct=true;readyOnce=false;
         try{
             if(player==null)setup();
-            final ExoPlayer ex=player;http.setDefaultRequestProperties(headers);
+            final ExoPlayer ex=player;http.setDefaultRequestProperties(java.util.Collections.singletonMap("User-Agent","VelaTV/1.5"));
             if(listener!=null)ex.removeListener(listener);
-            badge(book.label(n)+(origin?"  ·  Link gốc của đài":"  ·  Nguồn "+(attempt+1)+" / "+sources.length),0);
+            badge(book.label(n)+("  ·  Nguồn "+(attempt+1)+" / "+sources.length),0);
             androidx.media3.common.MediaItem.Builder item=new androidx.media3.common.MediaItem.Builder().setUri(sources[attempt]);
             if(sources[attempt].matches("(?i).*(#hls|\\.m3u8([?#].*)?)"))item.setMimeType(androidx.media3.common.MimeTypes.APPLICATION_M3U8);
             ex.setMediaItem(item.build());
@@ -332,10 +299,17 @@ public final class LiveTV extends Activity {
                     if(state==Player.STATE_BUFFERING)arm(ex,n,stamp);
                     if(state==Player.STATE_READY)disarm();
                 }
+                @Override public void onPlayWhenReadyChanged(boolean wanted,int reason){
+                    if(player!=ex||!switches.accepts(stamp))return;
+                    // A paused channel is not a stalled one.
+                    if(!wanted)disarm();else if(ex.getPlaybackState()==Player.STATE_BUFFERING)arm(ex,n,stamp);
+                }
                 @Override public void onIsPlayingChanged(boolean playing){
-                    if(player!=ex||!playing||!switches.accepts(stamp))return;
-                    disarm();readyOnce=true;
-                    if(!origin)book.p.edit().putInt("best."+book.key(n),(preferred+attempt)%sources.length).apply();
+                    if(player!=ex||!switches.accepts(stamp))return;
+                    root.removeCallbacks(settled);
+                    if(!playing)return;
+                    disarm();readyOnce=true;root.postDelayed(settled,Recovery.STABLE_MS);
+                    book.p.edit().putInt("best."+book.key(n),(preferred+attempt)%sources.length).apply();
                     book.p.edit().putInt("recent",n).apply();
                     remember(n);book.mark(n,false);
                     showFormat();
@@ -354,16 +328,15 @@ public final class LiveTV extends Activity {
         if(player==null||dialog!=null)return;
         int n=last;
         dialog=new android.app.AlertDialog.Builder(this).setTitle(book.label(n))
-            .setItems(java.util.Arrays.copyOf(new String[]{"Danh sách kênh","Kênh tiếp theo","Kênh trước","Chất lượng  ·  "+LEVELS[level()],n<Channels.names.length?"Xem trên trang phát":"Thử lại","Thông tin và lịch phát sóng",book.star(n)?"Bỏ yêu thích":"★ Thêm yêu thích","Kênh vừa xem",origin?"Dùng nguồn có sẵn":"Chọn nguồn  ·  có "+sources.length+" nguồn","Lấy link gốc từ trang của đài"},n<Channels.names.length?10:9),(d,i)->{
+            .setItems(new String[]{"Danh sách kênh","Kênh tiếp theo","Kênh trước","Chất lượng  ·  "+LEVELS[level()],"Thử lại","Thông tin và lịch phát sóng",book.star(n)?"Bỏ yêu thích":"★ Thêm yêu thích","Kênh vừa xem","Chọn nguồn  ·  có "+sources.length+" nguồn"},(d,i)->{
                 if(i==0)guide();
                 if(i==1||i==2)watch(next(n,i==1?1:-1));
                 if(i==3){int q=(level()+1)%3;getPreferences(0).edit().putInt("level",q).apply();quality();badge(LEVELS[q],2200);}
-                if(i==4){if(n<Channels.names.length)website(n,false);else watch(n);}
+                if(i==4)watch(n);
                 if(i==5)details();
                 if(i==6)book.toggle(n);
                 if(i==7)recall();
-                if(i==9){originFailed=false;website(n,true);}
-                if(i==8){if(origin){origin=false;originFailed=true;sources=book.links(n,preferred);attempt=0;startSource(n);}else pickSource(n);}
+                if(i==8)pickSource(n);
             }).create();
         dialog.setOnDismissListener(d->{if(dialog==d)dialog=null;});dialog.show();
     }
@@ -379,17 +352,21 @@ public final class LiveTV extends Activity {
     private void arm(ExoPlayer ex,int n,long stamp){
         if(timeout!=null)return;
         timeout=()->fallback(ex,n,stamp);
-        root.postDelayed(timeout,readyOnce?Tuning.STALL_MS:sources.length>1?4800:Tuning.START_MS);
+        root.postDelayed(timeout,readyOnce?Tuning.STALL_MS:Tuning.START_MS);
     }
     private void fallback(ExoPlayer ex,int n,long stamp){
         root.post(()->{
             if(player!=ex||!active||isFinishing()||!switches.accepts(stamp)||ex.isPlaying())return;
+            root.removeCallbacks(settled);
+            Recovery.Step step=recovery.failed(readyOnce,sources.length);
+            if(step==Recovery.Step.GIVE_UP){unavailable(n);return;}
             if(dialog!=null)dialog.dismiss();
-            if(++attempt<sources.length)startSource(n);else unavailable(n);
+            if(step==Recovery.Step.NEXT)attempt=(attempt+1)%sources.length;
+            startSource(n);
         });
     }
     private void stopPlayer(){
-        root.removeCallbacks(tune);root.removeCallbacks(hide);switches.reset();disarm();
+        root.removeCallbacks(tune);root.removeCallbacks(hide);root.removeCallbacks(settled);switches.reset();disarm();
         if(player!=null&&listener!=null)player.removeListener(listener);
         listener=null;
         if(dialog!=null){dialog.dismiss();dialog=null;}
@@ -397,69 +374,9 @@ public final class LiveTV extends Activity {
         if(surface!=null){surface.setPlayer(null);surface.setKeepScreenOn(false);page.removeView(surface);surface=null;}
         if(player!=null){androidx.media3.exoplayer.ExoPlayer old=player;player=null;old.release();}
     }
-    private void website(int n,boolean probe){
-        release();origin=false;last=n;remember(n);
-        page.removeAllViews();page.setPadding(0,0,0,0);
-        LinearLayout bar=row(page);
-        cell(bar,button("‹  Kênh",this::guide),42,1);
-        cell(bar,button("−",()->watch(next(last,-1))),42,.55f);
-        cell(bar,label(book.label(n),16,Ui.GOLD),42,2);
-        cell(bar,button("+",()->watch(next(last,1))),42,.55f);
-        cell(bar,button("Thử lại",()->watch(last)),42,1);
-        cell(bar,button("Mở ngoài",()->{
-            try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(Channels.url(last))));}
-            catch(ActivityNotFoundException ex){note("Chưa có ứng dụng mở liên kết");}
-        }),42,1.25f);
-        loading=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);page.addView(loading,-1,dp(3));
-        web=new WebView(this);page.addView(web,new LinearLayout.LayoutParams(-1,0,1));
-        web.setBackgroundColor(Ui.INK);
-        WebSettings s=web.getSettings();s.setAllowFileAccess(false);s.setAllowContentAccess(false);
-        s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);s.setJavaScriptEnabled(true);
-        s.setDomStorageEnabled(true);s.setUseWideViewPort(true);s.setLoadWithOverviewMode(true);
-        s.setMediaPlaybackRequiresUserGesture(false);
-        final WebView viewer=web;final String agent=s.getUserAgentString();
-        web.setWebViewClient(new WebViewClient(){
-            @Override public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){
-                String u=r.getUrl().toString();
-                if(probing&&"GET".equals(r.getMethod())&&Core.manifest(u)){
-                    probing=false;java.util.Map<String,String> seen=new java.util.HashMap<>(r.getRequestHeaders());
-                    root.post(()->fromSite(n,viewer,u,seen,agent));
-                    return new WebResourceResponse("text/plain","UTF-8",new java.io.ByteArrayInputStream(new byte[0]));
-                }
-                return null;
-            }
-            @Override public boolean onRenderProcessGone(WebView v,RenderProcessGoneDetail d){
-                if(v==web){note("TV thiếu bộ nhớ nên trang của đài đã đóng.");guide();}return true;
-            }
-            @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){
-                return !"https".equalsIgnoreCase(r.getUrl().getScheme());
-            }
-            @Override public void onReceivedError(WebView v,WebResourceRequest req,WebResourceError err){
-                if(v==web&&req.isForMainFrame())note("Không tải được trang đài. Chọn Thử lại hoặc Mở ngoài.");
-            }
-        });
-        final WebView owner=web;
-        web.setWebChromeClient(new WebChromeClient(){
-            @Override public void onProgressChanged(WebView v,int p){
-                if(v==web){loading.setProgress(p);loading.setVisibility(p==100?View.INVISIBLE:View.VISIBLE);}
-            }
-            @Override public void onShowCustomView(View v,CustomViewCallback cb){
-                if(owner!=web||full!=null){cb.onCustomViewHidden();return;}
-                full=v;callback=cb;root.addView(v,-1,-1);v.requestFocus();
-            }
-            @Override public void onHideCustomView(){if(web==owner)exitFull();}
-        });
-        web.setKeepScreenOn(active);web.requestFocus();probing=probe;if(probe)root.postDelayed(probeEnd,14000);web.loadUrl(Channels.url(n));
-    }
     private void note(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
-    private void exitFull(){
-        if(full==null)return;
-        root.removeView(full);full=null;WebChromeClient.CustomViewCallback cb=callback;callback=null;
-        cb.onCustomViewHidden();if(web!=null)web.requestFocus();
-    }
     private void release(){
-        cancelDigits();probing=false;root.removeCallbacks(probeEnd);direct=false;stopPlayer();exitFull();if(web==null)return;
-        WebView old=web;web=null;old.stopLoading();page.removeView(old);old.destroy();
+        cancelDigits();direct=false;stopPlayer();
     }
     @Override public boolean dispatchKeyEvent(KeyEvent e){
         int k=e.getKeyCode();
@@ -475,7 +392,13 @@ public final class LiveTV extends Activity {
             if(e.getAction()==KeyEvent.ACTION_DOWN&&e.getRepeatCount()==0){if(k==KeyEvent.KEYCODE_INFO)details();else recall();}
             return true;
         }
-        if((web!=null||direct)&&(k==KeyEvent.KEYCODE_CHANNEL_UP||k==KeyEvent.KEYCODE_CHANNEL_DOWN)){
+        if(direct&&(k==KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE||k==KeyEvent.KEYCODE_MEDIA_PLAY||k==KeyEvent.KEYCODE_MEDIA_PAUSE)){
+            if(e.getAction()==KeyEvent.ACTION_DOWN&&e.getRepeatCount()==0&&player!=null){
+                if(k==KeyEvent.KEYCODE_MEDIA_PLAY)player.play();else if(k==KeyEvent.KEYCODE_MEDIA_PAUSE)player.pause();else pauseTv();
+                badge(player.getPlayWhenReady()?"Đang phát":"Tạm dừng",1600);
+            }return true;
+        }
+        if(direct&&(k==KeyEvent.KEYCODE_CHANNEL_UP||k==KeyEvent.KEYCODE_CHANNEL_DOWN)){
             if(e.getAction()==KeyEvent.ACTION_DOWN&&(e.getRepeatCount()%3==0))surf(k==KeyEvent.KEYCODE_CHANNEL_UP?1:-1);
             return true;
         }
@@ -489,9 +412,9 @@ public final class LiveTV extends Activity {
         }
         return super.dispatchKeyEvent(e);
     }
-    @Override public void onBackPressed(){if(full!=null){stopPlayer();exitFull();}else if(web!=null||direct)guide();else finish();}
-    @Override protected void onSaveInstanceState(Bundle state){super.onSaveInstanceState(state);state.putBoolean("watch",web!=null||direct);}
-    @Override protected void onPause(){Remote.leave(this);cancelDigits();active=false;root.removeCallbacks(probeEnd);stopPlayer();if(web!=null){web.setKeepScreenOn(false);web.onPause();web.evaluateJavascript("document.querySelectorAll('video,audio').forEach(function(v){v.pause()})",null);}super.onPause();}
-    @Override protected void onResume(){super.onResume();Remote.enter(this);active=true;if(direct&&player==null)watch(last);if(web!=null){web.onResume();web.setKeepScreenOn(true);if(probing)root.postDelayed(probeEnd,14000);}}
+    @Override public void onBackPressed(){if(direct)guide();else finish();}
+    @Override protected void onSaveInstanceState(Bundle state){super.onSaveInstanceState(state);state.putBoolean("watch",direct);}
+    @Override protected void onPause(){Remote.leave(this);cancelDigits();active=false;stopPlayer();super.onPause();}
+    @Override protected void onResume(){super.onResume();Remote.enter(this);active=true;if(direct&&player==null)watch(last);}
     @Override protected void onDestroy(){if(book!=null)book.cancel();release();super.onDestroy();}
 }

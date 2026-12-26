@@ -29,7 +29,8 @@ public final class Browser extends Activity {
     private Vista hint;
     private ScrollView home;
     Shelf shelf;Lounge lounge;Watch watch;
-    private Button shield;
+    private Button shield,mouse;
+    private Pointer pointer;
     private volatile boolean filter=true;
     private final java.util.concurrent.ConcurrentHashMap<String,Boolean> hosts=new java.util.concurrent.ConcurrentHashMap<>();
     private boolean blocked(String name){
@@ -141,6 +142,8 @@ public final class Browser extends Activity {
             if(web!=null && web.getVisibility()==View.VISIBLE && web.getUrl()!=null) web.reload();
         });
         shield.setVisibility(View.GONE);
+        mouse=button(Pointer.wanted(this)?"Chuột • Bật":"Chuột • Tắt",this::toggleMouse);
+        mouse.setVisibility(View.GONE);
         button("☰",this::options);
         TextClock clock=new TextClock(this);clock.setFormat24Hour("HH:mm");clock.setFormat12Hour("HH:mm");clock.setTextSize(17);
         clock.setTextColor(Ui.TEXT);clock.setTypeface(Ui.LIGHT);clock.setPadding(dp(16),0,dp(2),0);bar.addView(clock);
@@ -163,15 +166,33 @@ public final class Browser extends Activity {
         TextView w=heading(body,"Tiếp tục xem");watch=new Watch(this);watch.label=w;body.addView(watch,new LinearLayout.LayoutParams(-1,-2));
         TextView b=heading(body,"Thư mục phim");shelf=new Shelf(this);shelf.label=b;body.addView(shelf,new LinearLayout.LayoutParams(-1,-2));
         bar=saved;
+        pointer=new Pointer(this);root.addView(pointer,new FrameLayout.LayoutParams(-1,-1));
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN|WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         home();
+        if(state==null)resumeFrom(getIntent());
+    }
+    /** A film picked in the TV home screen's "continue watching" row. Only films already in history play. */
+    private void resumeFrom(Intent from){
+        String link=from==null?null:from.getStringExtra("resume");
+        if(link==null)return;
+        for(History.Entry e:History.read(this))if(e.link.equals(link)){replay(e,e.pos);return;}
+    }
+    private void toggleMouse(){
+        boolean on=!Pointer.wanted(this);Quick.settings(this).edit().putBoolean("pointer",on).apply();
+        mouse.setText(on?"Chuột • Bật":"Chuột • Tắt");pointer.attach(on?web:null);
+        if(web!=null)web.requestFocus();
+    }
+    @Override public boolean dispatchKeyEvent(KeyEvent e){
+        // Back to the address bar by pushing the cursor past the top of the page.
+        if(web!=null&&custom==null&&web.getVisibility()==View.VISIBLE&&pointer.key(e,()->mouse.requestFocus()))return true;
+        return super.dispatchKeyEvent(e);
     }
     private void help(){
         new AlertDialog.Builder(this).setTitle("Xem video")
-             .setMessage("Chọn Mic để nói tiếng Việt. Chọn Tìm để mở kết quả web. Trong thư mục, Mic lọc tên phim.\n\nKhi ẩn thanh điều khiển, OK phát hoặc tạm dừng, ← → tua 10 giây, ↑ thông tin, ↓ tùy chọn. Menu mở tùy chọn phát. Nhấn Back để ẩn điều khiển trước khi thoát.")
+             .setMessage("Chọn Mic để nói tiếng Việt. Chọn Tìm để mở kết quả web. Trong thư mục, Mic lọc tên phim.\n\nKhi ẩn thanh điều khiển, OK phát hoặc tạm dừng, ← → tua 10 giây, ↑ thông tin, ↓ tùy chọn. Menu mở tùy chọn phát.\n\nTrên trang web, phím mũi tên di chuyển con trỏ, OK để bấm, đẩy con trỏ lên quá đầu trang để về thanh địa chỉ. Nhấn Back để ẩn điều khiển trước khi thoát.")
              .setPositiveButton("Đã hiểu",null).show();
     }
-    void updateHome(){hint.refresh();if(shelf.visible){lounge.refresh();watch.refresh();}}
+    void updateHome(){HomeRow.sync(this);hint.refresh();if(shelf.visible){lounge.refresh();watch.refresh();}}
     void pasteLink(){
         ClipboardManager cm=getSystemService(ClipboardManager.class);
         ClipData clip=cm==null?null:cm.getPrimaryClip();
@@ -251,6 +272,7 @@ public final class Browser extends Activity {
     private void toast(String t){Toast.makeText(this,t,Toast.LENGTH_LONG).show();}
     private void home(){
         drivePlayer=false;bar.setVisibility(View.VISIBLE);
+        pointer.attach(null);mouse.setVisibility(View.GONE);
         if(web!=null){
             WebView old=web;web=null;stack.removeView(old);old.stopLoading();old.destroy();
         }
@@ -286,8 +308,10 @@ public final class Browser extends Activity {
         web.getSettings().setMediaPlaybackRequiresUserGesture(!drivePlayer);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web,drivePlayer);
         address.setText(url);web.loadUrl(url);
+        mouse.setVisibility(View.VISIBLE);pointer.attach(Pointer.wanted(this)?web:null);
     }
     void replay(History.Entry e,long pos){
+        if(CloudRef.parse(e.link)!=null){startActivity(new Intent(this,Cloud.class).putExtra("resume",e.link).putExtra("pos",pos));return;}
         address.setText(e.link);
         PublicDrive file=PublicDrive.parse(e.link);
         if(file!=null){

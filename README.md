@@ -14,6 +14,15 @@ Trình duyệt web, xem phim Google Drive / OneDrive và truyền hình cho Andr
 - Ảnh bìa cho phim và thư mục Drive, hàng *Tiếp tục xem* ở trang chủ. Ảnh lưu trên TV tối đa 60 MB.
 - Danh mục HHTQ 4K có sẵn khi mở ứng dụng lần đầu.
 
+## Sửa đổi ngày 26/12
+
+- Truyền hình bỏ hẳn việc mở trang web của đài; phím Phát/Dừng dùng được khi xem TV.
+- Phim mở từ mục Tài khoản được nhớ chỗ xem và hiện ở *Tiếp tục xem*.
+- Trình duyệt có con trỏ điều khiển bằng phím mũi tên (nút *Chuột*).
+- Phim đang xem dở được gửi lên hàng "Xem tiếp" của màn hình chính TV, nếu TV cho phép.
+- Phim Drive: sửa trang xác nhận tải tệp lớn; Google từ chối thì ghi lý do và mở trình phát Drive.
+- `tests/` chạy tự động trước khi build ra APK.
+
 ## Có gì mới ở 1.4
 
 **Google Drive**
@@ -23,7 +32,7 @@ Trình duyệt web, xem phim Google Drive / OneDrive và truyền hình cho Andr
 - Mục Tài khoản duyệt được Drive của tôi, Được chia sẻ với tôi, Bộ nhớ dùng chung và cây thư mục OneDrive. Phiên Google tự nối lại.
 
 **Truyền hình**
-- Khi nguồn có sẵn lỗi, Vela mở trang chính thức của đài và phát luồng mà trang đó yêu cầu. Bật *IPTV · Lịch → Ưu tiên link gốc của đài* để luôn làm vậy trước. Không vượt DRM, đăng nhập hay giới hạn vùng.
+- Kênh chỉ phát từ link IPTV, không mở trang web. Đang xem mà khựng, Vela nối lại đúng nguồn đó một lần rồi mới sang nguồn kế. Không vượt DRM, đăng nhập hay giới hạn vùng.
 - Đài miễn phí: chọn nhóm trong Truyền hình → "＋ Đài miễn phí". Có sẵn Đài tỉnh, Tin tức quốc tế; thêm được Hàn, Nhật, Trung, Đài Loan, Thái, Singapore, Pháp, Đức, Anh, Mỹ, Úc. Danh sách lấy từ kho công khai iptv-org, tự làm mới ba ngày một lần, bỏ các máy chủ phát lại đã biết. Đài không phát được bị làm mờ trong 24 giờ.
 - Kênh chia nhóm VTV, HTV, Vĩnh Long, SCTV, VTC, Quốc gia và Hà Nội, Đài tỉnh. Kênh trùng tên được gộp thành một, giữ tất cả nguồn (có sẵn, kho công khai, M3U bạn nhập). Nguồn lỗi thì tự sang nguồn kế, nguồn chạy tốt được nhớ cho lần sau. OK → *Chọn nguồn* để đổi tay.
 - Nhập M3U tối đa 400 kênh HTTPS, tự mở danh sách `.m3u` lồng nhau. Dán link `.m3u` vào thanh địa chỉ cũng được.

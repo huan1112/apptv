@@ -120,8 +120,7 @@ final class Guest {
                     ui(n,()->{keep(item,entries);choose(item,entries);});
                     return;
                 }
-                Call task=client.newCall(new Request.Builder().url(item.download())
-                    .header("Range","bytes=0-4095").header("Accept-Encoding","identity").build());current=task;
+                Call task=client.newCall(probe(item.download()));current=task;
                 if(n!=generation)return;
                 try(Response response=task.execute()){
                     HttpUrl finalUrl=response.request().url();
@@ -135,9 +134,9 @@ final class Guest {
                         ui(n,()->start(item,item.download()));
                     }else{
                         if(!finalUrl.host().equals("drive.usercontent.google.com"))throw new DriveList.Reason(LIMITED);
-                        String url=item.confirmation(text(response,256*1024));
+                        String page=text(response,256*1024),url=item.confirmation(page);
                         // No form: the owner turned downloads off or the quota is used up. Google's player still works.
-                        if(url==null)ui(n,()->{cancel();requested=-1;Quick.say(owner,"Tệp gốc bị tắt tải hoặc hết lượt. Đang mở trình phát Drive.");owner.browse(item.preview());});
+                        if(url==null)ui(n,()->refused(item,PublicDrive.pageTitle(page)));
                         else ui(n,()->confirm(item,url));
                     }
                 }
@@ -157,12 +156,38 @@ final class Guest {
     private static final String LIMITED="Google đã giới hạn lượt tải của tệp gốc. Hãy thử trình phát của Drive, tệp vẫn thường xem được ở đó.";
     private void confirm(PublicDrive item,String url){
         android.content.SharedPreferences p=Quick.settings(owner);
-        if(p.getBoolean("driveTrusted",false)){start(item,url);return;}
+        if(p.getBoolean("driveTrusted",false)){verify(item,url);return;}
         show(new AlertDialog.Builder(owner).setTitle(item.title)
             .setMessage("Google không quét virus tệp lớn. Chỉ tiếp tục khi bạn tin tưởng nguồn chia sẻ. Vela đọc video gốc qua mạng, không lưu tệp vào thư mục tải xuống.")
-            .setPositiveButton("Phát, không hỏi lại",(d,i)->{p.edit().putBoolean("driveTrusted",true).apply();start(item,url);})
-            .setNeutralButton("Phát lần này",(d,i)->start(item,url))
+            .setPositiveButton("Phát, không hỏi lại",(d,i)->{p.edit().putBoolean("driveTrusted",true).apply();verify(item,url);})
+            .setNeutralButton("Phát lần này",(d,i)->verify(item,url))
             .setNegativeButton("Hủy",(d,i)->up()));
+    }
+    private static Request probe(String url){
+        return new Request.Builder().url(url).header("Range","bytes=0-4095").header("Accept-Encoding","identity")
+            .header("User-Agent","VelaTV/1.5").build();
+    }
+    /** Make sure Drive really hands out the file before the player opens it. */
+    private void verify(PublicDrive item,String url){
+        int n=generation;
+        show(new AlertDialog.Builder(owner).setTitle(item.title).setMessage("Đang mở video…").setNegativeButton("Hủy",(d,i)->up()));
+        worker.submit(()->{
+            if(n!=generation)return;
+            String page=null;
+            try{
+                Call task=client.newCall(probe(url));current=task;
+                try(Response r=task.execute()){
+                    if(r.header("Content-Type","").toLowerCase(Locale.ROOT).startsWith("text/html")){page="";page=PublicDrive.pageTitle(text(r,256*1024));}
+                }
+            }catch(Exception ignored){}  // A network fault is for the player to report and retry.
+            String why=page;
+            ui(n,()->{if(why==null)start(item,url);else refused(item,why);});
+        });
+    }
+    private void refused(PublicDrive item,String why){
+        cancel();requested=-1;
+        Toast.makeText(owner,"Google không cho tải tệp gốc"+(why.isEmpty()?"":" ("+why+")")+". Đang mở trình phát Drive.",Toast.LENGTH_LONG).show();
+        owner.browse(item.preview());
     }
     static String text(Response response,int max)throws IOException{return new String(data(response,max),java.nio.charset.StandardCharsets.UTF_8);}
     static byte[] data(Response response,int max)throws IOException{

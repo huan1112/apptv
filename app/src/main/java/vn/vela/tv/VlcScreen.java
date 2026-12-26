@@ -115,6 +115,6 @@ public final class VlcScreen extends Activity {
         if(player!=null){pos=Math.max(0,player.getTime());History.save(this,pos,player.getLength(),ended);player.setEventListener(null);player.stop();player.detachViews();player.release();player=null;}
         if(engine!=null){engine.release();engine=null;}
         if(fd!=null){try{fd.close();}catch(Exception ignored){}fd=null;}
-        if(io!=null){io.quitSafely();io=null;}remote=null;super.onStop();
+        if(io!=null){io.quitSafely();io=null;}remote=null;HomeRow.sync(this);super.onStop();
     }
 }

@@ -43,6 +43,14 @@ android {
         jniLibs { excludes += ['lib/x86/**', 'lib/x86_64/**'] }
     }
     lint { checkReleaseBuilds false }
+    // The checks in /tests run on the build machine, against the host build of the Rust library.
+    sourceSets { test { java.srcDirs += ['../tests'] } }
+    testOptions {
+        unitTests.all {
+            systemProperty 'java.library.path', rootProject.file('native/target/debug').absolutePath
+            testLogging { exceptionFormat 'full' }
+        }
+    }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
@@ -55,4 +63,7 @@ dependencies {
         implementation "androidx.media3:media3-$it:1.6.1"
     }
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+    testImplementation 'junit:junit:4.13.2'
+    // android.jar only carries empty JSON classes.
+    testImplementation 'org.json:json:20240303'
 }

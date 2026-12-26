@@ -17,6 +17,7 @@ import java.util.concurrent.TimeUnit;
 
 @UnstableApi
 public final class Cinema extends Activity {
+    private static final String HTML="HTML page instead of media: ";
     private static final OkHttpClient HTTP=Guest.HTTP.newBuilder()
         .followSslRedirects(false)
         .connectTimeout(12,TimeUnit.SECONDS).readTimeout(25,TimeUnit.SECONDS)
@@ -24,7 +25,9 @@ public final class Cinema extends Activity {
             Response response=chain.proceed(chain.request());
             String type=response.header("Content-Type","");
             if(response.isSuccessful() && type.regionMatches(true,0,"text/html",0,9)){
-                response.close();throw new IOException("HTML page instead of media");
+                String why="";
+                try{why=PublicDrive.pageTitle(response.peekBody(65536).string());}catch(IOException ignored){}
+                response.close();throw new IOException(HTML+why);
             }
             return response;
         }).build();
@@ -143,7 +146,7 @@ public final class Cinema extends Activity {
         for(Throwable t=e;t!=null;t=t.getCause()){
             if(t instanceof androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException){
                 int c=((androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)t).responseCode;return c==401||c==403||c==410;}
-            if("HTML page instead of media".equals(t.getMessage()))return true;
+            if(t.getMessage()!=null&&t.getMessage().startsWith(HTML))return true;
         }
         return false;
     }
@@ -204,7 +207,10 @@ public final class Cinema extends Activity {
             if(t instanceof javax.net.ssl.SSLException)return "Không xác thực được kết nối HTTPS. Kiểm tra ngày giờ trên thiết bị.";
             if(t instanceof java.io.InterruptedIOException)return "Máy chủ phản hồi quá chậm. Kiểm tra kết nối mạng rồi thử lại.";
             if("RANGE_IGNORED".equals(t.getMessage()))return "Drive không trả về đoạn video đã yêu cầu. Kết nối lại để tránh tải từ đầu.";
-            if("HTML page instead of media".equals(t.getMessage()))return "Máy chủ trả về trang web. Liên kết video có thể đã hết hạn.";
+            if(t.getMessage()!=null&&t.getMessage().startsWith(HTML)){
+                String why=t.getMessage().substring(HTML.length());
+                return "Máy chủ trả về trang web thay cho video"+(why.isEmpty()?"":" ("+why+")")+". Thử Trình phát Drive hoặc lấy lại liên kết.";
+            }
         }
         Throwable root=failure;while(root.getCause()!=null)root=root.getCause();
         return "Không đọc được dữ liệu video. Kiểm tra mạng hoặc thử lại sau. ("+failure.errorCode+" · "+root.getClass().getSimpleName()+")";
@@ -366,6 +372,7 @@ public final class Cinema extends Activity {
             save(player.getPlaybackState()==Player.STATE_ENDED);position=player.getCurrentPosition();resume=player.getPlayWhenReady();
             screen.setPlayer(null);player.release();player=null;releaseReaders();
         }
+        HomeRow.sync(this);
         screen.setKeepScreenOn(false);super.onStop();
     }
 }

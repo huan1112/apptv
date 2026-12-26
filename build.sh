@@ -13,6 +13,8 @@ esac
 bin="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/$host/bin"
 cd native
 cargo test --locked
+# Host build of the library for the Java checks.
+cargo build --locked
 export RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384"
 build_abi(){
  local target="$1" abi="$2" prefix="$3" var
@@ -26,7 +28,7 @@ build_abi(){
 build_abi aarch64-linux-android arm64-v8a aarch64-linux-android
 build_abi armv7-linux-androideabi armeabi-v7a armv7a-linux-androideabi
 cd ..
-gradle --no-daemon :app:assembleRelease
+gradle --no-daemon :app:testReleaseUnitTest :app:assembleRelease
 out=app/build/outputs/apk/release
 rm -rf dist && mkdir dist
 name="${VELA_NAME:-1.5}"
