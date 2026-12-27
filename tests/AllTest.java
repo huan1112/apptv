@@ -3,6 +3,7 @@ import org.junit.Test;
 
 /** Runs every check in this folder under Gradle, so a release is only built when they pass. */
 public class AllTest{
+ @Test public void hay(){HayTest.main(new String[0]);}
  private static final String[] NONE={};
  @Test public void channels()throws Exception{ChannelTest.main(NONE);}
  @Test public void groups()throws Exception{GroupTest.main(NONE);}

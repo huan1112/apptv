@@ -156,3 +156,19 @@ pub extern "system" fn Java_vn_vela_tv_Core_stride(_:*mut JNIEnv,_:jclass,held:i
 pub extern "system" fn Java_vn_vela_tv_Core_score(_:*mut JNIEnv,_:jclass,ms:i64,height:jint,errors:jint)->jint{
     smart::score(ms,height,errors)
 }
+
+mod tvhay;
+#[no_mangle]
+pub unsafe extern "system" fn Java_vn_vela_tv_Core_episode(env:*mut JNIEnv,_:jclass,json:jstring,slug:jstring,part:jstring,lang:jint,year:jint)->jstring{
+    let result=input(env,json).zip(input(env,slug)).zip(input(env,part))
+        .and_then(|((data,id),ep)|tvhay::episode(&data,&id,&ep,lang,year)).unwrap_or_default();
+    java_text(env,result)
+}
+#[no_mangle]
+pub unsafe extern "system" fn Java_vn_vela_tv_Core_hayFrame(env:*mut JNIEnv,_:jclass,s:jstring)->jstring{
+    java_text(env,input(env,s).and_then(|src|tvhay::frame(&src)).unwrap_or_default())
+}
+#[no_mangle]
+pub unsafe extern "system" fn Java_vn_vela_tv_Core_shelf(env:*mut JNIEnv,_:jclass,s:jstring)->jstring{
+    java_text(env,tvhay::shelf(&input(env,s).unwrap_or_default()))
+}

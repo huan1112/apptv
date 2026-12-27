@@ -16,6 +16,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 public final class Browser extends Activity {
     private Updates updates;
+    private TvHay hay;
+    TvHay hay(){if(hay==null)hay=new TvHay(this);return hay;}
     private long lastBack=-5000;
     final Voice voice=new Voice();
     private void dictate(){
@@ -165,7 +167,7 @@ public final class Browser extends Activity {
         TextView w=heading(body,"Tiếp tục xem");watch=new Watch(this);watch.label=w;body.addView(watch,new LinearLayout.LayoutParams(-1,-2));
         TextView a=heading(body,"Truyền hình và yêu thích");lounge=new Lounge(this);lounge.label=a;body.addView(lounge,new LinearLayout.LayoutParams(-1,-2));
         Studio.shortcuts(this,body);
-        heading(body,"Phim thuyết minh  ·  iQIYI và YouTube");body.addView(new Dubbed(this),new LinearLayout.LayoutParams(-1,-2));
+        heading(body,"Phim thuyết minh  ·  TVHay, iQIYI và YouTube");body.addView(new Dubbed(this),new LinearLayout.LayoutParams(-1,-2));
         TextView b=heading(body,"Thư mục phim");shelf=new Shelf(this);shelf.label=b;body.addView(shelf,new LinearLayout.LayoutParams(-1,-2));
         bar=saved;
         pointer=new Pointer(this);root.addView(pointer,new FrameLayout.LayoutParams(-1,-1));
@@ -239,6 +241,7 @@ public final class Browser extends Activity {
             @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){
                 if(!r.isForMainFrame()) return false;
                 Uri u=r.getUrl(); if(!"https".equals(u.getScheme()))return true;
+                if(hay!=null&&hay.inWeb()&&(!"tvhay.buzz".equals(u.getHost())||u.getUserInfo()!=null||u.getPort()>0&&u.getPort()!=443))return true;
                 if(r.hasGesture()){
                     if(guestLink(u.toString()))return true;
                     String t=Core.route(u.toString());
@@ -254,6 +257,7 @@ public final class Browser extends Activity {
                 if(v==web && u!=null && web.getVisibility()==View.VISIBLE && !address.hasFocus() && u.startsWith("https://")) address.setText(u);
             }
             @Override public void onPageFinished(WebView v,String u){
+                if(v==web&&hay!=null&&hay.inWeb())hay.loaded(v,u);
                 if(v==web&&drivePlayer&&!tapped){tapped=true;v.postDelayed(Browser.this::tap,2500);}
                 if(v==web && filter) shield.setText("Chặn • "+count.get());
             }
@@ -277,7 +281,12 @@ public final class Browser extends Activity {
         root.removeView(custom);custom=null;callback.onCustomViewHidden();if(web!=null)web.requestFocus();
     }
     private void toast(String t){Toast.makeText(this,t,Toast.LENGTH_LONG).show();}
+    void hayLaunch(String hls,String page,String name,long pos){
+        home();
+        if(pos>=0)launch(hls,page,name,pos);else play(hls,page,name);
+    }
     private void home(){
+        if(hay!=null)hay.leftWeb();
         drivePlayer=false;bar.setVisibility(View.VISIBLE);
         pointer.attach(null);mouse.setVisibility(View.GONE);
         if(web!=null){
@@ -301,6 +310,8 @@ public final class Browser extends Activity {
         getSystemService(InputMethodManager.class).hideSoftInputFromWindow(address.getWindowToken(),0);
         String full=raw.contains("://")?raw:"https://"+raw;
         if(full.matches("(?i)https://[^?#\\s]*\\.m3u([?#].*)?")){startActivity(new Intent(this,LiveTV.class).putExtra("import",full));return;}
+        HayFeed.Episode episode=HayFeed.saved(full);
+        if(episode!=null){hay().open(episode,null,-1);return;}
         if(guestLink(full))return;
         String url=t.substring(1);
         if(force || !t.startsWith("W")) play(url,raw.contains("://")?raw:"https://"+raw);
@@ -318,6 +329,8 @@ public final class Browser extends Activity {
         mouse.setVisibility(View.VISIBLE);pointer.attach(Pointer.wanted(this)?web:null);
     }
     void replay(History.Entry e,long pos){
+        HayFeed.Episode episode=HayFeed.saved(e.link);
+        if(episode!=null){hay().open(episode,e.title,pos);return;}
         if(CloudRef.parse(e.link)!=null){startActivity(new Intent(this,Cloud.class).putExtra("resume",e.link).putExtra("pos",pos));return;}
         address.setText(e.link);
         PublicDrive file=PublicDrive.parse(e.link);
@@ -361,6 +374,9 @@ public final class Browser extends Activity {
             return;
         }
         if(code==7){playing=false;
+            if(hay!=null&&HayFeed.saved(pending)!=null){
+                hay.returning(result==RESULT_OK,pending);return;
+            }
             if(result==RESULT_FIRST_USER+2&&data!=null&&pending!=null){
                 PublicDrive f=PublicDrive.parse(pending);
                 if(f!=null&&!f.folder){
@@ -392,6 +408,7 @@ public final class Browser extends Activity {
     }
     @Override public void onBackPressed(){
         if(custom!=null)exitVideo();
+        else if(hay!=null&&hay.inWeb()&&web!=null){home();hay.returning(false,null);}
         else if(drivePlayer){home();if(guest!=null)guest.returnToFolder();}
         else if(web!=null && web.getVisibility()==View.VISIBLE){
             WebBackForwardList history=web.copyBackForwardList();
@@ -412,5 +429,5 @@ public final class Browser extends Activity {
     }
     @Override protected void onPause(){Remote.leave(this);Updates.foreground=false;if(web!=null){web.onPause();if(playing)web.pauseTimers();}super.onPause();}
     @Override protected void onResume(){super.onResume();Remote.enter(this);Updates.foreground=true;updates.resume();updateHome();if(web!=null){web.resumeTimers();web.onResume();}}
-    @Override protected void onDestroy(){if(bridge!=null)bridge.close();if(index!=null)index.close();if(updates!=null)updates.destroy();if(guest!=null)guest.destroy();if(web!=null){stack.removeView(web);web.destroy();}super.onDestroy();}
+    @Override protected void onDestroy(){if(hay!=null)hay.close();if(bridge!=null)bridge.close();if(index!=null)index.close();if(updates!=null)updates.destroy();if(guest!=null)guest.destroy();if(web!=null){stack.removeView(web);web.destroy();}super.onDestroy();}
 }

@@ -1,0 +1,71 @@
+package vn.vela.tv;
+
+import java.util.*;
+import java.util.regex.*;
+import org.jsoup.Jsoup;
+import org.jsoup.nodes.*;
+
+final class HayFeed {
+    static final String ROOT="https://tvhay.buzz";
+    private static final String ID="([a-z0-9][a-z0-9_-]{0,179})";
+    private static final Pattern MOVIE=Pattern.compile("/phim/"+ID+"/?");
+    private static final Pattern WATCH=Pattern.compile("/xem/"+ID+"/"+ID+"(?:\\?sv=([0-9]{1,3}))?");
+    private static final Pattern YEAR=Pattern.compile("\\b(19\\d\\d|20\\d\\d)\\b");
+    static final class Film {
+        final String id,name,pic;
+        final int year,lang;
+        Film(String i,String n,String p,int y,int l){id=i;name=n;pic=p;year=y;lang=l;}
+        String page(){return ROOT+"/phim/"+id;}
+    }
+    static final class Episode {
+        final String id,part,href,label;
+        final int lang;
+        Episode(String i,String p,String url,String l,int language){id=i;part=p;href=url;label=l;lang=language;}
+        String title(){return part.equals("full")?"Full":part.replaceFirst("^tap-","Tập ");}
+        public String toString(){return title()+"   ·   "+label;}
+    }
+    static String local(String url){return url.startsWith(ROOT+"/")?url.substring(ROOT.length()):url;}
+    static int language(String label){
+        String v=label.toLowerCase(Locale.ROOT);
+        return v.contains("thuyết minh")?1:v.contains("lồng tiếng")?2:0;
+    }
+    static String track(int lang){return lang==1?"Thuyết minh":lang==2?"Lồng tiếng":"TVHay";}
+    static List<Film> films(String html){
+        Map<String,Film> films=new LinkedHashMap<>();
+        for(Element a:Jsoup.parse(html).select("a[href][title]")){
+            Matcher m=MOVIE.matcher(local(a.attr("href")));
+            String name=a.attr("title").trim();
+            if(!m.matches()||name.isEmpty()||name.length()>240||films.containsKey(m.group(1)))continue;
+            Element img=a.selectFirst("img");
+            String pic=img==null?"":img.hasAttr("data-src")?img.attr("data-src"):img.attr("src");
+            if(!pic.matches("https://(?:team\\.vsmov\\.com|tvhay\\.buzz|phimimg\\.com|img\\.phimapi\\.com)/[^\\s]{1,512}"))pic=null;
+            String body=a.text();Matcher years=YEAR.matcher(body);
+            int year=0;while(years.find())year=Integer.parseInt(years.group());
+            String id=m.group(1);
+            films.put(id,new Film(id,name,pic,year,language(body)));
+            if(films.size()>=100)break;
+        }
+        return new ArrayList<>(films.values());
+    }
+    static List<Episode> episodes(String html,Film f){
+        Map<String,Episode> parts=new LinkedHashMap<>();
+        for(Element a:Jsoup.parse(html).select("a[href]")){
+            String path=local(a.attr("href"));Matcher m=WATCH.matcher(path);
+            if(!m.matches()||!m.group(1).equals(f.id))continue;
+            Element box=a.closest(".source-container");
+            String label=box==null?"":box.text().split("(?i)(?:\\s+(?:full|tập|\\d+)\\b)",2)[0].trim();
+            if(label.length()>60)label="";
+            int lang=box==null?f.lang:language(label);
+            if(label.isEmpty())label=track(lang);
+            Episode ep=new Episode(f.id,m.group(2),ROOT+path,label,lang);
+            if(box!=null||!parts.containsKey(path))parts.put(path,ep);
+            if(parts.size()==3000)break;
+        }
+        return new ArrayList<>(parts.values());
+    }
+    static Episode saved(String url){
+        if(url==null||!url.startsWith(ROOT+"/xem/"))return null;
+        Matcher m=WATCH.matcher(local(url));
+        return m.matches()?new Episode(m.group(1),m.group(2),url,"TVHay",0):null;
+    }
+}

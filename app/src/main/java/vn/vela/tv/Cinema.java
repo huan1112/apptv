@@ -72,8 +72,13 @@ public final class Cinema extends Activity {
             "\nKhung đầu "+(firstFrame==0?"đang chờ":firstFrame+" ms")+"  ·  "+Quick.mode(this)+"\nĐịnh dạng nguồn có thể khác tín hiệu TV và loa nhận được.";
         String seek=player.isCurrentMediaItemSeekable()?"Có thể tua":"Chưa thể tua";
         String health=theater.media<=0||theater.network<=0?"Đang đo":theater.network<theater.media?"Mạng chậm hơn phim":player.getTotalBufferedDuration()<1500?"Đệm thấp":"Đủ băng thông ước tính";
+        if(HayFeed.saved(getIntent().getStringExtra("historyLink"))!=null){
+            body+="\nTVHay  →  PhimAPI  →  "+getIntent().getData().getHost()+"   ·   HLS";
+            if(mediaHost!=null)body+="\nMáy chủ đoạn phim  ·  "+mediaHost;
+        }
         return body+"\n"+seek+"  ·  "+health+"\nTua gần nhất  "+(seekMs<0?"—":seekMs+" ms")+"   ·   Nối lại "+retries+" lần";
     }
+    private volatile String mediaHost;
     private long seekStart,seekMs=-1;
     private Dialog info;
     private void stats(){
@@ -284,6 +289,16 @@ public final class Cinema extends Activity {
                         response.code()==200?Long.parseLong(response.header("Content-Length","0")):0;
                     if(size>0)session.totalBytes=size;
                 }catch(NumberFormatException ignored){}
+                return response;
+            }).build();
+        }
+        if(HayFeed.saved(getIntent().getStringExtra("historyLink"))!=null){
+            client=client.newBuilder().addInterceptor(chain->{
+                Response response=chain.proceed(chain.request());
+                String type=response.header("Content-Type","").toLowerCase(java.util.Locale.ROOT);
+                if(response.isSuccessful()&&(type.startsWith("video/")||type.startsWith("audio/")||type.startsWith("application/octet-stream"))
+                    &&!response.request().url().encodedPath().endsWith(".m3u8"))
+                    mediaHost=response.request().url().host();
                 return response;
             }).build();
         }

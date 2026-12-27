@@ -51,6 +51,7 @@ final class History {
         if("drive.usercontent.google.com".equalsIgnoreCase(u.getHost()))return null;
         PublicDrive drive=PublicDrive.parse(link);
         if(drive!=null)return drive.page();
+        if(HayFeed.saved(link)!=null)return link;
         if(u.getQuery()!=null && !"1drv.ms".equalsIgnoreCase(u.getHost()))return null;
         return u.buildUpon().fragment(null).build().toString();
     }
