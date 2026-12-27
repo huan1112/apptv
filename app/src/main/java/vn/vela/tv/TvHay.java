@@ -13,7 +13,7 @@ import static vn.vela.tv.HayFeed.*;
 
 final class TvHay {
     static final String ODYSSEY=ROOT+"/xem/su-thi-odyssey/full?sv=0";
-    private static final OkHttpClient HTTP=Guest.HTTP.newBuilder().followRedirects(false)
+    static final OkHttpClient HTTP=Guest.HTTP.newBuilder().followRedirects(false)
         .callTimeout(12,TimeUnit.SECONDS).build();
     final Browser b;
     final ExecutorService worker=Executors.newSingleThreadExecutor();
@@ -131,7 +131,21 @@ final class TvHay {
             (int)(b.getResources().getDisplayMetrics().heightPixels*.92));
         grid.requestFocus();grid.setSelection(focus);
     }
-    void episodesFor(Film film,Runnable up){
+    void instant(Film film,Runnable up){
+        String prior=null;
+        if(Quick.settings(b).getBoolean("remember",true)){
+            for(History.Entry item:History.read(b)){
+                Episode ep=saved(item.link);
+                if(ep!=null&&ep.id.equals(film.id)){
+                    if(item.pos>0)prior=ep.href;
+                    break;
+                }
+            }
+        }
+        resolve(film,up,true,prior);
+    }
+    void episodesFor(Film film,Runnable up){resolve(film,up,false,null);}
+    private void resolve(Film film,Runnable up,boolean instant,String prior){
         fetch("Đang tìm tập và đường tiếng…",film.page(),up,n->{
             List<Episode> links=episodes(read(n,film.page()),film);
             if(links.isEmpty())throw new java.io.IOException();
@@ -143,7 +157,11 @@ final class TvHay {
                 }catch(Exception ignored){}
             }
             List<Episode> options=links;
-            post(n,()->choose(film,options,up));
+            Episode selected=instant?preferred(options,prior):null;
+            post(n,()->{
+                if(selected==null)choose(film,options,up);
+                else play(film,selected,up,-1);
+            });
         });
     }
     private void choose(Film film,List<Episode> options,Runnable up){

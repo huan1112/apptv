@@ -16,6 +16,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 public final class Browser extends Activity {
     private Updates updates;
+    private NewDubbed latest;
     private TvHay hay;
     TvHay hay(){if(hay==null)hay=new TvHay(this);return hay;}
     private long lastBack=-5000;
@@ -164,10 +165,13 @@ public final class Browser extends Activity {
         nav("Đã ghim",R.drawable.ic_star,()->Quick.pins(this,address.getText().toString()));
         nav("Điện thoại",R.drawable.ic_phone,()->Bridge.menu(this));
         mode=nav(Quick.mode(this),R.drawable.ic_speed,()->Quick.options(this,()->{mode.setText(Quick.mode(this));hint.refresh();}));
+        TextView newLabel=heading(body,"Phim Thuyết Minh  ·  Mới cập nhật");
+        newLabel.setTextSize(17);newLabel.setTextColor(Ui.TEXT);
+        latest=new NewDubbed(this,newLabel);body.addView(latest,new LinearLayout.LayoutParams(-1,-2));
         TextView w=heading(body,"Tiếp tục xem");watch=new Watch(this);watch.label=w;body.addView(watch,new LinearLayout.LayoutParams(-1,-2));
         TextView a=heading(body,"Truyền hình và yêu thích");lounge=new Lounge(this);lounge.label=a;body.addView(lounge,new LinearLayout.LayoutParams(-1,-2));
         Studio.shortcuts(this,body);
-        heading(body,"Phim Thuyết Minh");body.addView(new Dubbed(this),new LinearLayout.LayoutParams(-1,-2));
+        heading(body,"Kênh phim thuyết minh");body.addView(new Dubbed(this),new LinearLayout.LayoutParams(-1,-2));
         TextView b=heading(body,"Thư mục phim");shelf=new Shelf(this);shelf.label=b;body.addView(shelf,new LinearLayout.LayoutParams(-1,-2));
         bar=saved;
         pointer=new Pointer(this);root.addView(pointer,new FrameLayout.LayoutParams(-1,-1));
@@ -293,7 +297,7 @@ public final class Browser extends Activity {
             WebView old=web;web=null;stack.removeView(old);old.stopLoading();old.destroy();
         }
         shelf.visible=true;shelf.refresh();lounge.refresh();watch.refresh();
-        home.setVisibility(View.VISIBLE);home.scrollTo(0,0);shield.setVisibility(View.GONE);
+        home.setVisibility(View.VISIBLE);latest.start();home.scrollTo(0,0);shield.setVisibility(View.GONE);
         hint.refresh();
         address.setText("");quick.getChildAt(0).requestFocus();
     }
@@ -319,7 +323,7 @@ public final class Browser extends Activity {
     }
     void browse(String url){
         if(!url.startsWith("https://"))return;
-        ensureWeb();shelf.visible=false;home.setVisibility(View.GONE);shield.setVisibility(View.VISIBLE);web.setVisibility(View.VISIBLE);web.requestFocus();
+        ensureWeb();latest.stop();shelf.visible=false;home.setVisibility(View.GONE);shield.setVisibility(View.VISIBLE);web.setVisibility(View.VISIBLE);web.requestFocus();
         PublicDrive drive=PublicDrive.parse(url);
         drivePlayer=drive!=null&&!drive.folder&&url.contains("/preview");tapped=false;
         bar.setVisibility(drivePlayer?View.GONE:View.VISIBLE);web.setKeepScreenOn(drivePlayer);
@@ -427,7 +431,7 @@ public final class Browser extends Activity {
         super.onTrimMemory(level);
         if(level>=TRIM_MEMORY_RUNNING_LOW){hosts.clear();Art.trim();if(web!=null)web.clearCache(false);}
     }
-    @Override protected void onPause(){Remote.leave(this);Updates.foreground=false;if(web!=null){web.onPause();if(playing)web.pauseTimers();}super.onPause();}
-    @Override protected void onResume(){super.onResume();Remote.enter(this);Updates.foreground=true;updates.resume();updateHome();if(web!=null){web.resumeTimers();web.onResume();}}
+    @Override protected void onPause(){latest.stop();Remote.leave(this);Updates.foreground=false;if(web!=null){web.onPause();if(playing)web.pauseTimers();}super.onPause();}
+    @Override protected void onResume(){super.onResume();Remote.enter(this);Updates.foreground=true;latest.start();updates.resume();updateHome();if(web!=null){web.resumeTimers();web.onResume();}}
     @Override protected void onDestroy(){if(hay!=null)hay.close();if(bridge!=null)bridge.close();if(index!=null)index.close();if(updates!=null)updates.destroy();if(guest!=null)guest.destroy();if(web!=null){stack.removeView(web);web.destroy();}super.onDestroy();}
 }

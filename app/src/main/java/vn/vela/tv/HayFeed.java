@@ -47,6 +47,24 @@ final class HayFeed {
         }
         return new ArrayList<>(films.values());
     }
+    static String latest(String html){
+        org.json.JSONArray cards=new org.json.JSONArray();
+        for(Film f:films(html)){
+            if(f.lang!=1)continue;
+            cards.put(new org.json.JSONArray().put(f.id).put(f.name).put(f.pic==null?"":f.pic).put(f.year));
+        }
+        return Core.shelf(cards.toString());
+    }
+    static Episode preferred(List<Episode> options,String previous){
+        Episode first=null,opening=null;
+        for(Episode e:options){
+            if(e.lang!=1)continue;
+            if(e.href.equals(previous))return e;
+            if(first==null)first=e;
+            if(opening==null&&(e.part.equals("full")||e.part.matches("tap-0*1")))opening=e;
+        }
+        return opening==null?first:opening;
+    }
     static List<Episode> episodes(String html,Film f){
         Map<String,Episode> parts=new LinkedHashMap<>();
         for(Element a:Jsoup.parse(html).select("a[href]")){

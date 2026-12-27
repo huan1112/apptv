@@ -15,6 +15,16 @@ class HayTest {
         ok(HayFeed.saved("https://tvhay.buzz.invalid/xem/o/full")==null);
         ok(Core.hayFrame("https://player.phimapi.com/player/?url=https://a.kvp1226.com/fixture/index.m3u8").equals("https://a.kvp1226.com/fixture/index.m3u8"));
         ok(Core.shelf("[[\"a\",\"Mới\"],[\"a\",\"Cũ\"]]").equals("[[\"a\",\"Mới\"]]"));
+        String fresh=HayFeed.latest("<a href='/phim/a' title='A'>Vietsub</a>"+
+            "<a href='/phim/b' title='B'><img data-src='https://team.vsmov.com/b.jpg'>Thuyết Minh 2026</a>"+
+            "<a href='/phim/c' title='C'>Lồng tiếng</a>");
+        ok(fresh.equals("[[\"b\",\"B\",\"https://team.vsmov.com/b.jpg\",2026]]"));
+        List<HayFeed.Episode> series=HayFeed.episodes("<div class='source-container'>Thuyết Minh "+
+            "<a href='/xem/o/tap-3?sv=0'>3</a> <a href='/xem/o/tap-1?sv=0'>1</a></div>",films.get(0));
+        ok(HayFeed.preferred(series,null).part.equals("tap-1"));
+        ok(HayFeed.preferred(series,series.get(0).href).part.equals("tap-3"));
+        ok(HayFeed.preferred(links,null).part.equals("full"));
+        ok(HayFeed.preferred(links.subList(1,2),null)==null);
         ok(Core.episode("{}","o","full",1,2026).isEmpty());
     }
 }
