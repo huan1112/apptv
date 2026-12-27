@@ -43,9 +43,16 @@ final class Index {
         if(!db.contains(dir.id)&&keys.size()>=64)ed.remove(keys.iterator().next());
         ed.putString(dir.id,a.toString()).apply();
     }
-    void list(boolean fresh){
+    void list(boolean fresh){collect(-1,fresh);}
+    void collection(int mode){collect(mode,false);}
+    private volatile int generation;
+    private void collect(int mode,boolean fresh){
+        int seq=++generation;
+        List<PublicDrive> roots=pins();
+        thread.execute(()->{
+        if(stop||generation!=seq)return;
         LinkedHashMap<String,PublicDrive> all=new LinkedHashMap<>();
-        ArrayDeque<PublicDrive> queue=new ArrayDeque<>(pins());Set<String> seen=new HashSet<>();
+        ArrayDeque<PublicDrive> queue=new ArrayDeque<>(roots);Set<String> seen=new HashSet<>();
         while(!queue.isEmpty()&&seen.size()<80&&all.size()<6000){
             PublicDrive dir=queue.remove();if(!seen.add(dir.id))continue;
             List<PublicDrive> items=cached(dir);
@@ -53,8 +60,24 @@ final class Index {
                 all.put(f.id,f);if(f.folder)queue.add(f);
             }
         }
+        Set<String> recent=b.getSharedPreferences("newfilms",0).getAll().keySet();
+        Set<String> watched=new HashSet<>();
+        for(History.Entry entry:History.read(b))if(entry.pos==0)watched.add(entry.link);
+        List<PublicDrive> movies=new ArrayList<>(all.values());
+        if(mode>=0){
+            List<Smart> meta=Smart.batch(movies);
+            for(int i=movies.size()-1;i>=0;i--){
+                PublicDrive f=movies.get(i);
+                if(f.folder||!(mode==0?recent.contains(f.id):mode==4?watched.contains(f.page()):(meta.get(i).flags&(1<<(mode-1)))!=0))movies.remove(i);
+            }
+        }
+        b.runOnUiThread(()->{
+        if(stop||generation!=seq||b.isFinishing()||!b.hasWindowFocus())return;
         if(all.isEmpty()){if(fresh)Quick.say(b,"Chưa đọc được danh sách. Hãy ghim thư mục Drive công khai.");else scan(true);return;}
-        b.guest().results(new ArrayList<>(all.values()));
+        if(movies.isEmpty()){Quick.say(b,"Chưa có phim phù hợp. Thử quét kho hoặc mở thư mục đã ghim.");return;}
+        b.guest().results(movies);
+        });
+        });
     }
     void scan(boolean deep){
         if(busy){Quick.say(b,"Đang cập nhật thư mục");return;}
@@ -71,7 +94,19 @@ final class Index {
                 try{
                     items=DriveList.fetch(Guest.HTTP,dir,c->{active=c;c.timeout().timeout(15,TimeUnit.SECONDS);});ok++;
                     Set<String> ids=new HashSet<>();for(PublicDrive f:old)ids.add(f.id);
-                    if(!old.isEmpty())for(PublicDrive f:items)if(!ids.contains(f.id))added++;
+                    SharedPreferences recent=b.getSharedPreferences("newfilms",0);
+                    SharedPreferences.Editor ed=recent.edit();
+                    int count=0;
+                    for(PublicDrive f:items)if(!f.folder&&!ids.contains(f.id)&&count++<120){
+                        added++;ed.putLong(f.id,System.currentTimeMillis());
+                    }
+                    ed.apply();
+                    if(recent.getAll().size()>300){
+                        Map<String,?> records=recent.getAll();List<String> sorted=new ArrayList<>(records.keySet());
+                        sorted.sort(Comparator.comparingLong(k->recent.getLong(k,0)));
+                        SharedPreferences.Editor drop=recent.edit();
+                        for(int i=0;i<sorted.size()-300;i++)drop.remove(sorted.get(i));drop.apply();
+                    }
                     put(dir,items);
                 }catch(Exception ignored){}
                 if(deep)for(PublicDrive f:items)if(f.folder)queue.add(f);

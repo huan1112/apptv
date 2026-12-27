@@ -48,7 +48,7 @@ final class Art {
         });
     }
     private static Bitmap load(Context c,String url,int width){
-        try(Response r=net(c).newCall(new Request.Builder().url(url).header("User-Agent","VelaTV/1.5").build()).execute()){
+        try(Response r=net(c).newCall(new Request.Builder().url(url).header("User-Agent","VelaTV/1.6").build()).execute()){
             if(!r.isSuccessful()){if(r.code()==404||r.code()==403)missing.add(url);return null;}
             byte[] d=Guest.data(r,MAX);
             BitmapFactory.Options o=new BitmapFactory.Options();o.inJustDecodeBounds=true;BitmapFactory.decodeByteArray(d,0,d.length,o);
@@ -63,6 +63,29 @@ final class Art {
     private static String frame(String id,String key){return "https://drive.google.com/thumbnail?id="+id+"&sz=w480"+(key.isEmpty()?"":"&resourcekey="+key);}
     /** A file shows its own frame, a folder the frame of its first film. */
     static void cover(ImageView v,PublicDrive f,Index index){
+        // Delay the network task until this poster is visible. Recycled rows
+        // invalidate pending work by changing the tag.
+        Object ticket=new Object();
+        v.setTag(ticket);v.setImageDrawable(null);
+        v.post(new Runnable(){
+            public void run(){
+                if(v.getTag()!=ticket||!v.isAttachedToWindow())return;
+                if(v.getGlobalVisibleRect(new Rect())){visibleCover(v,f,index);return;}
+                android.view.ViewTreeObserver tree=v.getViewTreeObserver();
+                if(!tree.isAlive())return;
+                tree.addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener(){
+                    public boolean onPreDraw(){
+                        boolean active=v.getTag()==ticket&&v.isAttachedToWindow();
+                        if(active&&!v.getGlobalVisibleRect(new Rect()))return true;
+                        if(tree.isAlive())tree.removeOnPreDrawListener(this);
+                        if(active)v.post(()->{if(v.getTag()==ticket)visibleCover(v,f,index);});
+                        return true;
+                    }
+                });
+            }
+        });
+    }
+    static void visibleCover(ImageView v,PublicDrive f,Index index){
         if(!f.folder){into(v,frame(f.id,f.key),480);return;}
         into(v,null,0);String mark="folder:"+f.id;v.setTag(mark);
         SharedPreferences known=v.getContext().getSharedPreferences("covers",0);

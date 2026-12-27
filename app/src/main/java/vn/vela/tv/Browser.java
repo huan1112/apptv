@@ -55,7 +55,7 @@ public final class Browser extends Activity {
     private static final String[] QUERIES={"https://www.google.com/search?q=","https://www.bing.com/search?q=","https://duckduckgo.com/?q="};
     private int engine;
     private void options(){
-        String[] names={"Cập nhật","Tìm bằng "+ENGINES[engine]+"  •  Đổi công cụ","Tìm trong trang","Tải lại","Trang tiếp theo","Trang chủ","Xóa dữ liệu duyệt web","★  Ghim hoặc mở liên kết","Chế độ phát video","Lịch sử xem","Kho cập nhật GitHub","Hướng dẫn",updates.automatic()?"Tự kiểm tra cập nhật  ·  Bật":"Tự kiểm tra cập nhật  ·  Tắt"};
+        String[] names={"Cập nhật","Tìm bằng "+ENGINES[engine]+"  •  Đổi công cụ","Tìm trong trang","Tải lại","Trang tiếp theo","Trang chủ","Xóa dữ liệu duyệt web","★  Ghim hoặc mở liên kết","Chế độ phát video","Lịch sử xem","Kho cập nhật GitHub","Hướng dẫn","Cài đặt phim, TV và NAS"};
         new AlertDialog.Builder(this).setTitle("Trình duyệt").setItems(names,(d,choice)->{
             if(choice==0){updates.check();return;}
             int i=choice-1;
@@ -80,7 +80,7 @@ public final class Browser extends Activity {
             if(i==8)History.show(this);
             if(i==9)updates.configure();
             if(i==10)help();
-            if(i==11)updates.toggle();
+            if(i==11)Studio.menu(this);
 
             if(i==6)Quick.pins(this,address.getText().toString());
             if(i==7)Quick.options(this,()->{mode.setText(Quick.mode(this));hint.refresh();});
@@ -162,15 +162,21 @@ public final class Browser extends Activity {
         nav("Đã ghim",R.drawable.ic_star,()->Quick.pins(this,address.getText().toString()));
         nav("Điện thoại",R.drawable.ic_phone,()->Bridge.menu(this));
         mode=nav(Quick.mode(this),R.drawable.ic_speed,()->Quick.options(this,()->{mode.setText(Quick.mode(this));hint.refresh();}));
-        TextView a=heading(body,"Kênh gợi ý");lounge=new Lounge(this);lounge.label=a;body.addView(lounge,new LinearLayout.LayoutParams(-1,-2));
         TextView w=heading(body,"Tiếp tục xem");watch=new Watch(this);watch.label=w;body.addView(watch,new LinearLayout.LayoutParams(-1,-2));
-        heading(body,"Phim thuyết minh  ·  kênh chính thức trên YouTube");body.addView(new Dubbed(this),new LinearLayout.LayoutParams(-1,-2));
+        TextView a=heading(body,"Truyền hình và yêu thích");lounge=new Lounge(this);lounge.label=a;body.addView(lounge,new LinearLayout.LayoutParams(-1,-2));
+        Studio.shortcuts(this,body);
+        heading(body,"Phim thuyết minh  ·  iQIYI và YouTube");body.addView(new Dubbed(this),new LinearLayout.LayoutParams(-1,-2));
         TextView b=heading(body,"Thư mục phim");shelf=new Shelf(this);shelf.label=b;body.addView(shelf,new LinearLayout.LayoutParams(-1,-2));
         bar=saved;
         pointer=new Pointer(this);root.addView(pointer,new FrameLayout.LayoutParams(-1,-1));
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN|WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         home();
-        if(state==null)resumeFrom(getIntent());
+        if(state==null){
+            if(!getIntent().hasExtra("resume")&&Quick.settings(this).getBoolean("startTV",false))
+                startActivity(new Intent(this,LiveTV.class).putExtra("resumeTV",true));
+            else resumeFrom(getIntent());
+            if(Quick.settings(this).getBoolean("discover",false)&&System.currentTimeMillis()-Quick.settings(this).getLong("scanned",0)>21600000)index.scan(false);
+        }
     }
     /** A film picked in the TV home screen's "continue watching" row. Only films already in history play. */
     private void resumeFrom(Intent from){
@@ -334,6 +340,7 @@ public final class Browser extends Activity {
     }
     void launch(String url,String original,String title,long pos){
         if(playing || !url.startsWith("https://"))return;
+        if(web!=null&&custom==null&&PublicDrive.parse(original)!=null&&Quick.settings(this).getBoolean("reclaim",false))home();
         playing=true;pending=original;
         Intent next=new Intent(this,Cinema.class).setData(Uri.parse(url)).putExtra("startAt",pos);
         String link=History.safe(original);

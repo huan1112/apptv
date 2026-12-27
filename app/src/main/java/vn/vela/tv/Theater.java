@@ -11,7 +11,7 @@ import java.util.*;
 final class Theater extends DefaultRenderersFactory {
     final Cinema a;final SharedPreferences p;final String key;
     volatile int offset;
-    volatile long media=-1,network=-1;
+    volatile long totalBytes,media=-1,network=-1;
     final boolean cinema,steady;
     boolean skipped,ended;
     Theater(Cinema owner,boolean stable){
@@ -30,7 +30,7 @@ final class Theater extends DefaultRenderersFactory {
         });
     }
     DefaultLoadControl load(int mb){
-        return new DefaultLoadControl(new DefaultAllocator(true,65536),steady?8000:5000,30000,steady?2800:700,steady?4500:2500,mb*1048576,false,mb>=32?10000:mb>=20?3500:0,false){
+        return new DefaultLoadControl(new DefaultAllocator(true,65536),steady?8000:5000,30000,steady?2800:700,steady?4500:2500,mb*1048576,false,mb>=64?6000:mb>=32?3000:0,false){
             @Override public boolean shouldContinueLoading(LoadControl.Parameters params){
                 if(params.bufferedDurationUs>=Core.window(network,media,steady)*1000000L)return false;
                 return super.shouldContinueLoading(params);
@@ -95,14 +95,30 @@ final class Theater extends DefaultRenderersFactory {
     void finishEpisode(){
         if(ended||a.isFinishing())return;
         ended=true;a.save(true);
-        if(p.getBoolean("autoNext",true)&&a.getIntent().hasExtra("next")&&a.deadline==0)next();
+        if(p.getBoolean("autoNext",true)&&a.getIntent().hasExtra("next")&&a.deadline==0)countdown();
+    }
+    private AlertDialog timer;
+    private android.os.CountDownTimer clock;
+    void cancelCountdown(){
+        if(clock!=null){clock.cancel();clock=null;}
+        if(timer!=null){timer.dismiss();timer=null;}
+    }
+    private void countdown(){
+        cancelCountdown();
+        timer=new AlertDialog.Builder(a).setTitle("Tập tiếp theo").setMessage(a.getIntent().getStringExtra("nextName"))
+            .setPositiveButton("Phát ngay",(d,i)->next()).setNegativeButton("Dừng",null)
+            .setOnDismissListener(d->{if(clock!=null)clock.cancel();}).show();
+        clock=new android.os.CountDownTimer(10000,1000){
+            public void onTick(long ms){if(timer!=null)timer.setTitle("Tập tiếp theo  ·  "+((ms+999)/1000)+" giây");}
+            public void onFinish(){if(timer!=null&&timer.isShowing()&&!a.isFinishing()){timer.dismiss();next();}}
+        }.start();
     }
     boolean estimated;
     void measure(){
         if(a.player==null)return;
         Format f=a.player.getVideoFormat();
         int known=f==null?-1:f.bitrate;
-        media=Tuning.bitrate(known,a.getIntent().getLongExtra("bytes",0),a.player.getDuration());
+        media=Tuning.bitrate(known,totalBytes>0?totalBytes:a.getIntent().getLongExtra("bytes",0),a.player.getDuration());
         estimated=known<=0&&media>0;
     }
     void tick(){

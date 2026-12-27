@@ -1,6 +1,18 @@
-# Vela TV 1.5
+# Vela TV 1.6
 
 Trình duyệt web, xem phim Google Drive / OneDrive và truyền hình cho Android TV 8 trở lên, điều khiển bằng remote.
+
+## Sử dụng 1.6
+
+- Trên Sony X85L, chọn bản đầy đủ để có VLC dự phòng. Bản Lite bỏ thư viện giải mã VLC, vẫn dùng Rust và Media3. Chỉ kiểm tra GitHub khi bấm Cập nhật.
+- Vào Cài đặt để bật Chỉ bản gốc Drive. Khi không lấy được tệp, hãy dùng tài khoản có quyền đọc và tải. Không tăng độ phân giải của phim gốc. Giữ OK trên phim trong kho để kiểm tra HTTP Range, đổi nguồn, đánh dấu đã xem hoặc tra cứu TMDB. Đổi Google sử dụng bộ chọn tài khoản có sẵn trên thiết bị.
+- Giữ trái/phải khi ẩn thanh phát để tăng bước tua từ 10 giây đến 5 phút. Tua gần khung hình chính có thể lệch vài giây. Bấm INFO để theo dõi mạng, bộ đệm và độ phân giải. Tập tiếp theo có đếm ngược 10 giây khi có dữ liệu cùng thư mục.
+- Kho phim tìm kiếm không dấu theo từng từ và gộp phiên bản theo tên. Nhãn 4K/HDR/Remux dựa trên tên tệp, không thay thế thông số trong INFO. Phim mới được tính từ lúc quét kho. Có thể bật quét thư mục ghim khi mở ứng dụng, cách nhau ít nhất 6 giờ. Dữ liệu chỉ gồm thư mục đã lập chỉ mục.
+- Tên phim chỉ gửi đến TMDB khi bấm tra cứu và đã nhập API Read Access Token. Thông tin từ kết quả đầu tiên có thể sai với phim trùng tên. This product uses the TMDB API but is not endorsed or certified by TMDB.
+- NAS nhận URL tệp WebDAV HTTPS trực tiếp hoặc SMB khách trên IPv4 riêng bằng VLC. Không nhập mật khẩu vào URL. Khả năng phát SMB phụ thuộc cấu hình máy chủ và VLC.
+- Remote điện thoại hỗ trợ vuốt theo hướng, chạm OK, âm lượng nếu thiết bị cho phép và chọn từ lịch sử/yêu thích sau khi xác nhận trên TV. Chỉ dùng với Wi-Fi riêng tin cậy vì kết nối QR dùng HTTP nội bộ.
+- Với TV, OK để chọn hẹn dừng phát. Bộ hẹn giờ kết thúc màn hình xem, không tắt nguồn thiết bị. Nguồn ưu tiên dựa trên độ trễ mở, độ phân giải và lỗi gần đây. Cập nhật danh sách TV tải lại danh sách trực tuyến đã chọn.
+- Liệt Diễm mở trên trang phát chính thức của iQIYI. Trang có thể yêu cầu tài khoản hoặc ứng dụng riêng.
 
 ## Cấu trúc
 
@@ -49,7 +61,7 @@ Khi phát bằng Media3, ứng dụng báo kích thước hình của luồng vi
 - Tải riêng APK ARM32 / ARM64 khi cập nhật thay vì bản chung.
 
 **Cập nhật**
-- Tự hỏi GitHub tối đa 2 giờ một lần khi mở app. Có bản mới thì hiện hộp thoại, bấm OK là tải, kiểm tra SHA-256 và chữ ký rồi cài đè, giữ nguyên dữ liệu. Lần đầu Android hỏi quyền cài ứng dụng cho Vela TV, chỉ cần bật một lần. Tắt tự kiểm tra trong ☰.
+- Bấm ☰ → Cập nhật để kiểm tra phiên bản. Khi tải xong Vela kiểm tra SHA-256, phiên bản và chữ ký trước khi cài.
 
 **Sony BRAVIA (65X85L)**
 - Bộ đệm phim 4K tới 96 MiB khi TV còn đủ RAM, kênh TV 32 MiB. Khớp tần số quét, HDR và Dolby Vision do bộ giải mã của TV xử lý.
@@ -57,7 +69,7 @@ Khi phát bằng Media3, ứng dụng báo kích thước hình của luồng vi
 
 ## Phát hành tự động
 
-Mỗi lần đẩy lên nhánh `main`, GitHub Actions biên dịch, ký và tạo Release `v1.5.N`. TV sẽ tự thấy bản đó. Cần bốn secret trong *Settings → Secrets and variables → Actions*:
+Mỗi lần đẩy lên nhánh `main`, GitHub Actions biên dịch, ký và tạo Release `v1.6.N`. Chọn Cập nhật trên TV để tải bản mới. Cần bốn secret trong *Settings → Secrets and variables → Actions*:
 
 | Tên | Nội dung |
 | --- | --- |

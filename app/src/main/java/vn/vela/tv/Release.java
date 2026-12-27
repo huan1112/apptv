@@ -26,7 +26,7 @@ final class Release {
         if(data.optBoolean("prerelease")||data.optBoolean("draft"))throw new IllegalArgumentException();
         String tag=data.getString("tag_name"),version=tag.replaceFirst("^[vV]","");
         if(rank(version)<0)throw new IllegalArgumentException();
-        String suffix=abi.equals("arm64-v8a")?"-ARM64":abi.equals("armeabi-v7a")?"-ARM32":"";
+        String suffix=abi.equals("lite")?"-Lite":abi.equals("arm64-v8a")?"-ARM64":abi.equals("armeabi-v7a")?"-ARM32":"";
         JSONArray files=data.getJSONArray("assets");
         for(String kind:new String[]{suffix,""})for(int i=0;i<files.length();i++){
             JSONObject f=files.getJSONObject(i);

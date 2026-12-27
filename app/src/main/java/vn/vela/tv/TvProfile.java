@@ -17,7 +17,7 @@ final class TvProfile {
         int normal=Core.buffer(heap);
         if(state.lowMemory || am.isLowRamDevice())targetMb=12;
         // 4K HDR films reach 80 Mbps. 96 MiB holds about ten seconds of that. Only taken when the TV has room.
-        else if(sony && state.availMem>=768L*1024*1024)targetMb=Math.min(96,Math.max(normal,am.getLargeMemoryClass()/4));
+        else if(sony && state.availMem>=768L*1024*1024)targetMb=Math.min(96,Math.min(heap/3,Math.max(normal,heap/4)));
         else if(sony && state.availMem>=512L*1024*1024)targetMb=Math.min(64,Math.max(normal,heap/5));
         else targetMb=normal;
     }

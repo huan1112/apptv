@@ -1,6 +1,9 @@
 package vn.vela.tv;
 public class NativeTest {
  public static void main(String[] args){
+ assert Core.stride(4600)==300;
+ assert Core.score(950,1080,0)>Core.score(5000,1080,2);
+ assert Smart.of("Đường Về.S01E02.2160p.HDR.mkv").base.equals("duong ve s01e02");
  int total=0,multi=0;
  for(int i=0;i<Channels.slugs.length;i++){
  String[] links=Core.sources(Channels.slugs[i],0).split("\n");

@@ -15,7 +15,7 @@ final class Sheet {
         TextView tag=new TextView(a);tag.setText("VELA");tag.setTextSize(12);tag.setTextColor(Ui.GOLD);box.addView(tag);
         TextView title=new TextView(a);title.setText(heading);title.setTextSize(22);title.setMaxLines(2);
         title.setTextColor(0xffffffff);title.setPadding(0,pad/3,0,pad/3);box.addView(title);
-        TextView info=new TextView(a);info.setText(body);info.setTextSize(15);info.setTextColor(Ui.MUTED);
+        TextView info=new TextView(a);info.setId(android.R.id.message);info.setText(body);info.setTextSize(15);info.setTextColor(Ui.MUTED);
         info.setPadding(0,0,0,pad/2);box.addView(info);
         LinearLayout row=new LinearLayout(a);box.addView(row,new LinearLayout.LayoutParams(-1,-2));
         for(int i=0;i<labels.length;i++){

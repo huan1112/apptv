@@ -29,11 +29,18 @@ final class LibraryPanel extends Dialog {
         return Normalizer.normalize(s.toLowerCase(Locale.ROOT),Normalizer.Form.NFD).replaceAll("\\p{M}+","").replace('đ','d').trim();
     }
     private final List<PublicDrive> rows=new ArrayList<>();
-    private final List<String> keys=new ArrayList<>();
+    private List<Smart> keys;
+    private final Map<String,List<PublicDrive>> groups=new HashMap<>();
+    private final Map<String,String> groupIds=new HashMap<>();
+    private List<PublicDrive> versions(PublicDrive f){return groups.get(groupIds.get(f.id));}
+    private String display(PublicDrive f){
+        List<PublicDrive> options=versions(f);
+        return options!=null&&options.size()>1?"["+options.size()+" bản]  "+f.title:f.title;
+    }
     private String state;
     private Runnable filter;
     private void fill(List<PublicDrive> items){
-        rows.clear();rows.addAll(items);keys.clear();for(PublicDrive f:items)keys.add(fold(f.title));
+        rows.clear();rows.addAll(items);keys=Smart.batch(items);
     }
     /** Swap in fresher rows without losing the typed filter or the focused row. */
     void update(List<PublicDrive> items,String label){
@@ -82,7 +89,7 @@ final class LibraryPanel extends Dialog {
                     Poster p=recycled instanceof Poster?(Poster)recycled:new Poster(b,104);
                     if(p!=recycled)p.setLayoutParams(new AbsListView.LayoutParams(-1,-2));
                     PublicDrive f=shown.get(i);long[] seen=marks.get(f.folder?null:f.page());
-                    p.show(f.title,f.folder?"▤":"▶",seen==null?0:seen[0]==0?1:seen[1]>0?(float)seen[0]/seen[1]:0);
+                    p.show(display(f),f.folder?"▤":"▶",seen==null?0:seen[0]==0?1:seen[1]>0?(float)seen[0]/seen[1]:0);
                     Art.cover(p.picture,f,b.index);return p;
                 }
                 LinearLayout row=recycled instanceof Poster?null:(LinearLayout)recycled;
@@ -100,7 +107,7 @@ final class LibraryPanel extends Dialog {
                 }
                 PublicDrive f=shown.get(i);
                 ((TextView)row.getChildAt(0)).setText(f.folder?"MỞ":"▶");
-                ((TextView)row.getChildAt(1)).setText(f.title);
+                ((TextView)row.getChildAt(1)).setText(display(f));
                 ((TextView)row.getChildAt(2)).setText(f.folder?"›":stateMap.getOrDefault(f.page(),"Phát"));
                 return row;
             }
@@ -111,10 +118,38 @@ final class LibraryPanel extends Dialog {
             Quick.settings(b).edit().putBoolean("covers",!covers(b)).apply();look.setText(covers(b)?"Danh sách":"Ảnh bìa");
             list.setNumColumns(covers(b)?4:1);list.setAdapter(adapter);if(!shown.isEmpty())list.requestFocus();
         });
-        list.setOnItemClickListener((v,r,i,id)->open.select(shown.get(i),i,search.getText().toString()));
+        list.setOnItemClickListener((v,r,i,id)->{
+            PublicDrive selected=shown.get(i);
+            List<PublicDrive> options=versions(selected);
+            String typed=search.getText().toString();
+            if(options==null||options.size()==1){open.select(selected,i,typed);return;}
+            String[] titles=new String[options.size()];
+            for(int j=0;j<titles.length;j++){String t=options.get(j).title;titles[j]=Smart.of(t).badge()+" · "+t;}
+            new AlertDialog.Builder(b).setTitle("Chọn bản phim · theo tên tệp").setItems(titles,(d,j)->open.select(options.get(j),i,typed)).show();
+        });
+        list.setOnItemLongClickListener((v,r,i,id)->{
+            PublicDrive f=shown.get(i);if(f.folder){b.shelf.toggle(f);return true;}
+            Studio.details(b,f,()->{
+                stateMap.clear();marks.clear();
+                for(History.Entry e:History.read(b)){stateMap.put(e.link,e.pos>0?Quick.clock(e.pos):"✓");marks.put(e.link,new long[]{e.pos,e.duration});}
+                adapter.notifyDataSetChanged();
+            });return true;
+        });
+        search.setHint("Tìm phim · Giữ OK để xem thêm");
         filter=()->{
-            String q=fold(search.getText().toString());shown.clear();
-            for(int i=0;i<keys.size();i++)if(keys.get(i).contains(q))shown.add(rows.get(i));
+            String[] words=Smart.of(search.getText().toString()).query.split(" ");
+            shown.clear();groups.clear();groupIds.clear();
+            boolean combine=Quick.settings(b).getBoolean("group",true);
+            outer:for(int i=0;i<keys.size();i++){
+                Smart m=keys.get(i);PublicDrive f=rows.get(i);
+                for(String w:words)if(!m.query.contains(w))continue outer;
+                if(combine&&!f.folder&&m.base.length()>2){
+                    groupIds.put(f.id,m.base);
+                    List<PublicDrive> same=groups.computeIfAbsent(m.base,k->new ArrayList<>());same.add(f);
+                    if(same.size()>1)continue;
+                }
+                shown.add(f);
+            }
             adapter.notifyDataSetChanged();count.setText(shown.size()+" mục  ·  "+this.state);
         };
         search.addTextChangedListener(new TextWatcher(){

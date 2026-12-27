@@ -70,8 +70,11 @@ public final class Cloud extends Activity {
             s.token=t;return true;
         }catch(Exception e){return false;}
     }
+    private static volatile android.accounts.Account preferredAccount;
     private static AuthorizationRequest ask(){
-        return AuthorizationRequest.builder().setRequestedScopes(Collections.singletonList(new Scope(SCOPE))).build();
+        AuthorizationRequest.Builder request=AuthorizationRequest.builder().setRequestedScopes(Collections.singletonList(new Scope(SCOPE)));
+        if(preferredAccount!=null)request.setAccount(preferredAccount);
+        return request.build();
     }
     private static final String RESOURCE="X-Goog-Drive-Resource-Keys";
     static final OkHttpClient STREAM=NET.newBuilder().addNetworkInterceptor(chain->{
@@ -99,8 +102,12 @@ public final class Cloud extends Activity {
         int p=(int)(20*getResources().getDisplayMetrics().density);
         body.setPadding(p,p,p,p);body.setBackgroundColor(Ui.INK);setContentView(body);
         top=new LinearLayout(this);body.addView(top);
-        button("Google Drive",this::loginGoogle);button("OneDrive",this::loginMicrosoft);
-        button("Cấu hình",this::settings);button("Ngắt phiên",()->{reset();getPreferences(0).edit().remove("google").apply();status.setText("Đã xóa phiên trong ứng dụng");});
+        button("Google Drive",this::loginGoogle);
+        button("Đổi Google",()->{
+            try{startActivityForResult(android.accounts.AccountManager.newChooseAccountIntent(null,null,new String[]{"com.google"},null,null,null,null),42);}
+            catch(RuntimeException unavailable){Quick.say(this,"TV không hỗ trợ chọn tài khoản. Hãy dùng Cài đặt hệ thống.");}
+        });button("OneDrive",this::loginMicrosoft);
+        button("Cấu hình",this::settings);button("Ngắt phiên",()->{reset();preferredAccount=null;getPreferences(0).edit().remove("google").apply();status.setText("Đã xóa phiên trong ứng dụng");});
         status=new TextView(this);status.setTextColor(Ui.GOLD);status.setTextSize(17);
         status.setText("Chọn Cấu hình khi dùng lần đầu. Chỉ yêu cầu quyền đọc tệp.");
         body.addView(status);
@@ -181,7 +188,7 @@ public final class Cloud extends Activity {
         if(shared==null){resumed=false;home();Quick.say(this,message);return;}
         new AlertDialog.Builder(this).setTitle("Chưa mở được bản gốc").setMessage(message)
             .setPositiveButton("Trở về",(d,i)->finish())
-            .setNegativeButton("Xem trước",(d,i)->{setResult(RESULT_OK,new Intent().putExtra("preview",shared.page()));finish();})
+            .setNegativeButton(Quick.settings(this).getBoolean("strict",false)?"Đóng":"Xem trước",(d,i)->{if(!Quick.settings(this).getBoolean("strict",false))setResult(RESULT_OK,new Intent().putExtra("preview",shared.page()));finish();})
             .setOnCancelListener(d->finish()).show();
     }
     @Override protected void onStart(){
@@ -243,6 +250,13 @@ public final class Cloud extends Activity {
     }
     @Override protected void onActivityResult(int code,int result,Intent data){
         super.onActivityResult(code,result,data);
+        if(code==42){
+            if(result==RESULT_OK&&data!=null){
+                String name=data.getStringExtra(android.accounts.AccountManager.KEY_ACCOUNT_NAME);
+                if(name!=null&&!name.isEmpty()){preferredAccount=new android.accounts.Account(name,"com.google");loginGoogle();}
+            }
+            return;
+        }
         if(code==41){active=null;if(resumed)finish();return;}
         if(code==40 && google){
             try{

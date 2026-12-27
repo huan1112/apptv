@@ -22,7 +22,6 @@ public final class Updates {
     private Release pending;
     /** Found while another screen was open, shown on return. */
     private Release offer;
-    private boolean retried;
     private static final OkHttpClient NET=Guest.HTTP.newBuilder().callTimeout(5,TimeUnit.MINUTES).build();
     Updates(Browser b){a=b;prefs=b.getSharedPreferences("updates",0);}
     private String repo(){return prefs.getString("repo",Release.DEFAULT);}
@@ -43,15 +42,6 @@ public final class Updates {
                 pending=null;prefs.edit().putString("repo",name).remove("last").apply();say("Đã lưu. Chọn Cập nhật để kiểm tra.");
             }).show();
     }
-    boolean automatic(){return prefs.getBoolean("auto",true);}
-    void toggle(){prefs.edit().putBoolean("auto",!automatic()).apply();say(automatic()?"Vela sẽ tự báo khi có bản mới":"Đã tắt tự kiểm tra");}
-    /** Quiet check, at most once every two hours. A failed check (TV just woke, Wi-Fi not ready) is tried again soon. */
-    private void auto(){
-        long now=System.currentTimeMillis(),last=prefs.getLong("last",0);
-        if(!automatic()||repo().isEmpty()||busy)return;
-        if(last<=now&&now-last<2*3600000L)return;
-        check(true);
-    }
     void say(String s){Quick.say(a,s);}
     void resume(){
         if(pending!=null){
@@ -60,7 +50,7 @@ public final class Updates {
             return;
         }
         if(offer!=null&&!busy){Release r=offer;offer=null;ask(r,repo());return;}
-        auto();
+        // Only the explicit menu action checks GitHub.
     }
     void destroy(){stopped=true;if(call!=null)call.cancel();}
     private Response request(String url)throws IOException{
@@ -82,7 +72,7 @@ public final class Updates {
                 else if(!res.isSuccessful())message="GitHub trả về HTTP "+res.code();
                 else{
                     ResponseBody b=res.peekBody(512*1024);
-                    Release r=Release.from(source,b.string(),Build.SUPPORTED_ABIS[0]);
+                    Release r=Release.from(source,b.string(),BuildConfig.LITE?"lite":Build.SUPPORTED_ABIS[0]);
                     if(Release.rank(r.version)>Release.rank(current))found=r;
                 }
             }catch(IOException ex){message="Không kết nối được GitHub";}
@@ -91,7 +81,6 @@ public final class Updates {
             a.runOnUiThread(()->{
                 busy=false;if(stopped||a.isFinishing()||!repo().equals(source))return;
                 if(done)prefs.edit().putLong("last",System.currentTimeMillis()).apply();
-                else if(quiet&&!retried){retried=true;new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->{if(!stopped&&foreground)auto();},45000);}
                 if(r==null){if(!quiet)say(msg);return;}
                 if(foreground)ask(r,source);else offer=r;
             });

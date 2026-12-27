@@ -124,7 +124,12 @@ final class Guest {
     void replay(PublicDrive item,String title,long pos){
         parents.clear();requested=pos;load(new PublicDrive(item.id,item.key,title,false));
     }
-    private void load(PublicDrive item){load(item,false);}
+    private void load(PublicDrive item){
+        if(!item.folder&&Quick.settings(owner).getBoolean("oauth."+item.id,false)){
+            long pos=requested;requested=-1;cancel();account(item,pos);return;
+        }
+        load(item,false);
+    }
     private void load(PublicDrive item,boolean refresh){
         cancel();int n=generation;
         if(item.folder && !refresh){
@@ -160,7 +165,11 @@ final class Guest {
                     }else{
                         if(!finalUrl.host().equals("drive.usercontent.google.com"))throw new DriveList.Reason(LIMITED);
                         String page=text(response,256*1024),url=item.confirmation(page);
-                        if(url!=null){ui(n,()->verify(item,url));return;}
+                        if(url!=null){
+                            // The player consumes the confirmation URL once. It already checks
+                            // HTML, expired URLs and Range responses on the real media request.
+                            ui(n,()->start(item,url));return;
+                        }
                         // No form. Try Google's plain "download anyway" address before giving up:
                         // if the owner turned downloads off or the quota is used up, it says no as well.
                         String plain=item.download()+"&confirm=t";
@@ -177,7 +186,7 @@ final class Guest {
                     List<PublicDrive> saved=item.folder?latest(item,owner.index.cached(item)):Collections.emptyList();
                     if(!saved.isEmpty()){Quick.say(owner,"Chưa cập nhật được. Đang dùng danh sách đã lưu.");choose(item,saved);}
                     else if(!item.folder&&e instanceof DriveList.Reason)drivePlayer(item,msg);
-                    else unavailable(item,msg);
+                    else if(!item.folder)drivePlayer(item,msg);else unavailable(item,msg);
                 });
             }
         });
@@ -228,13 +237,14 @@ final class Guest {
     private void drivePlayer(PublicDrive item,String why){
         long pos=requested;
         cancel();requested=-1;
+        boolean strict=Quick.settings(owner).getBoolean("strict",false);
         show(new AlertDialog.Builder(owner).setTitle("Chưa mở được tệp gốc")
             .setMessage(why+"\n\nThử tài khoản Google có quyền tải tệp này. Bản xem trước có thể chỉ đạt 1080p và mất HDR.")
             .setPositiveButton("Bản gốc · Google",(d,i)->account(item,pos))
-            .setNeutralButton("Thử lại",(d,i)->{requested=pos;load(item);})
-            .setNegativeButton("Xem trước",(d,i)->owner.browse(item.preview())));
+            .setNeutralButton("Thử lại",(d,i)->{requested=pos;load(item,false);})
+            .setNegativeButton(strict?"Đóng":"Xem trước",(d,i)->{if(strict)up();else owner.browse(item.preview());}));
     }
-    private void account(PublicDrive item,long pos){
+    void account(PublicDrive item,long pos){
         String link=CloudRef.link(true,item.id);
         if(link==null){up();return;}
         owner.startActivityForResult(new android.content.Intent(owner,Cloud.class)

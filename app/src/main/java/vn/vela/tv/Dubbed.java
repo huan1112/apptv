@@ -12,6 +12,9 @@ final class Dubbed extends HorizontalScrollView {
         super(b);setHorizontalScrollBarEnabled(false);
         LinearLayout row=new LinearLayout(b);addView(row);
         int x=Ui.dp(b,18),y=Ui.dp(b,6);setPadding(x,y,x,y);Ui.open(this,row);
+        Poster premiere=new Poster(b,76).alone();premiere.show("Liệt Diễm · Tập 1","▶",0);
+        premiere.setOnClickListener(v->b.browse("https://www.iq.com/play/thuyet-minh-liet-diem-tap-1-ga1cv9dwg8?lang=vi_vn"));
+        LinearLayout.LayoutParams card=new LinearLayout.LayoutParams(Ui.dp(b,190),-2);card.rightMargin=Ui.dp(b,10);row.addView(premiere,card);
         for(String[] c:CHANNELS){
             Poster p=new Poster(b,76).alone();p.show(c[0],"▶",0);
             p.setOnClickListener(v->open(b,url(c[1])));

@@ -142,3 +142,17 @@ pub unsafe extern "system" fn Java_vn_vela_tv_Core_free(env:*mut JNIEnv,_:jclass
     let text=|v|input(env,v).unwrap_or_default();
     java_text(env,tv::free(&text(s),&text(group),&text(only),home!=0))
 }
+
+mod smart;
+#[no_mangle]
+pub unsafe extern "system" fn Java_vn_vela_tv_Core_catalog(env:*mut JNIEnv,_:jclass,s:jstring)->jstring{
+    java_text(env,smart::catalog(&input(env,s).unwrap_or_default()))
+}
+#[no_mangle]
+pub extern "system" fn Java_vn_vela_tv_Core_stride(_:*mut JNIEnv,_:jclass,held:i64)->jint{
+    smart::stride(held)
+}
+#[no_mangle]
+pub extern "system" fn Java_vn_vela_tv_Core_score(_:*mut JNIEnv,_:jclass,ms:i64,height:jint,errors:jint)->jint{
+    smart::score(ms,height,errors)
+}

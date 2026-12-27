@@ -61,8 +61,8 @@ public final class Cinema extends Activity {
             player.setTrackSelectionParameters(b.build());
         }).show();
     }
-    private void stats(){
-        if(player==null)return;
+    private String diagnostics(){
+        if(player==null)return "";
         theater.measure();
         Format f=player.getVideoFormat();
         String video=f==null?"Đang đọc video":f.width+" × "+f.height+"  ·  "+(f.frameRate>0?Math.round(f.frameRate)+" fps  ·  ":"")+
@@ -70,7 +70,24 @@ public final class Cinema extends Activity {
         String drop=player.getVideoDecoderCounters()==null?"":"  ·  Bỏ "+player.getVideoDecoderCounters().droppedBufferCount+" khung";
         String body=video+"\nMạng  "+theater.rate(theater.network)+"    ·    Nguồn  "+(theater.estimated?"≈ ":"")+theater.rate(theater.media)+"\n"+audioLabel(player.getAudioFormat())+"\nĐệm "+player.getTotalBufferedDuration()/1000+" giây  ·  "+profile.targetMb+" MiB"+drop+
             "\nKhung đầu "+(firstFrame==0?"đang chờ":firstFrame+" ms")+"  ·  "+Quick.mode(this)+"\nĐịnh dạng nguồn có thể khác tín hiệu TV và loa nhận được.";
-        Sheet.show(this,"Thông tin nguồn  ·  "+profile.label,body,new String[]{"Đường tiếng","Đóng"},this::soundMenu,()->{});
+        String seek=player.isCurrentMediaItemSeekable()?"Có thể tua":"Chưa thể tua";
+        String health=theater.media<=0||theater.network<=0?"Đang đo":theater.network<theater.media?"Mạng chậm hơn phim":player.getTotalBufferedDuration()<1500?"Đệm thấp":"Đủ băng thông ước tính";
+        return body+"\n"+seek+"  ·  "+health+"\nTua gần nhất  "+(seekMs<0?"—":seekMs+" ms")+"   ·   Nối lại "+retries+" lần";
+    }
+    private long seekStart,seekMs=-1;
+    private Dialog info;
+    private void stats(){
+        if(player==null||info!=null)return;
+        Dialog d=Sheet.show(this,"Thông tin nguồn  ·  "+profile.label,diagnostics(),new String[]{"Đường tiếng","Đóng"},this::soundMenu,()->{});
+        info=d;
+        Runnable tick=new Runnable(){public void run(){
+            if(!d.isShowing()||player==null)return;
+            android.widget.TextView t=d.findViewById(android.R.id.message);
+            if(t!=null)t.setText(diagnostics());
+            handler.postDelayed(this,1000);
+        }};
+        handler.postDelayed(tick,1000);
+        d.setOnDismissListener(x->{handler.removeCallbacks(tick);info=null;});
     }
     PlayerView screen;
     ExoPlayer player;
@@ -153,6 +170,10 @@ public final class Cinema extends Activity {
     private boolean cloud(){return getIntent().getBooleanExtra("cloud",false);}
     private void fallback(){
         if(switching || player==null || isFinishing())return;
+        if(BuildConfig.LITE){
+            if(error==null||!error.isShowing())error=Sheet.show(this,"Vela Lite","Định dạng này có thể cần VLC. Cài bản đầy đủ để dùng bộ giải mã dự phòng.",new String[]{"Trở về"},this::finish);
+            return;
+        }
         switching=true;
         long pos=player.getCurrentPosition();save(false);
         screen.setPlayer(null);player.release();player=null;releaseReaders();
@@ -170,17 +191,20 @@ public final class Cinema extends Activity {
     private final Runnable commitSeek=()->{
         long next=steps.take();badge.setVisibility(View.GONE);
         if(next>=0 && player!=null && player.isCurrentMediaItemSeekable() && error==null){
+            seekStart=android.os.SystemClock.elapsedRealtime();
+            player.setSeekParameters(androidx.media3.exoplayer.SeekParameters.CLOSEST_SYNC);
             player.seekTo(next);
+            player.setSeekParameters(androidx.media3.exoplayer.SeekParameters.DEFAULT);
         }
     };
     private void clearSeek(){
         handler.removeCallbacks(commitSeek);steps.take();badge.setVisibility(View.GONE);
     }
-    private void jump(boolean forward,int repeat){
-        int seconds=Episodes.stride(repeat);
+    private void jump(boolean forward,int repeat,long held){
+        int seconds=Core.stride(held);
         long duration=player.getDuration(),next=steps.move(player.getCurrentPosition(),duration,forward,seconds);
         badge.setText((forward?"＋":"−")+seconds+"   "+Quick.clock(next)+(duration>0?"   /   "+Quick.clock(duration):""));
-        badge.setVisibility(View.VISIBLE);handler.removeCallbacks(commitSeek);handler.postDelayed(commitSeek,repeat>0?180:150);
+        badge.setVisibility(View.VISIBLE);handler.removeCallbacks(commitSeek);handler.postDelayed(commitSeek,repeat>0?720:155);
     }
     private static final OkHttpClient DRIVE=HTTP.newBuilder().cookieJar(Guest.DOWNLOAD)
         .protocols(java.util.Collections.singletonList(Protocol.HTTP_1_1))
@@ -249,7 +273,21 @@ public final class Cinema extends Activity {
         DefaultLoadControl load=theater.load(mb);
         androidx.media3.exoplayer.upstream.DefaultBandwidthMeter meter=new androidx.media3.exoplayer.upstream.DefaultBandwidthMeter.Builder(this).build();
         meter.addEventListener(handler,(elapsed,bytes,estimate)->{if(theater!=null&&bytes>0)theater.network=estimate;});
-        OkHttpDataSource.Factory source=new OkHttpDataSource.Factory(cloud()?Cloud.STREAM:("drive.usercontent.google.com".equalsIgnoreCase(getIntent().getData().getHost())?DRIVE:HTTP)).setUserAgent("VelaTV/1.5");
+        OkHttpClient client=cloud()?Cloud.STREAM:HTTP;
+        if(!cloud()&&"drive.usercontent.google.com".equalsIgnoreCase(getIntent().getData().getHost())){
+            Theater session=theater;
+            client=DRIVE.newBuilder().addInterceptor(chain->{
+                Response response=chain.proceed(chain.request());
+                String range=response.header("Content-Range","");
+                try{
+                    long size=response.code()==206?Long.parseLong(range.substring(range.lastIndexOf('/')+1)):
+                        response.code()==200?Long.parseLong(response.header("Content-Length","0")):0;
+                    if(size>0)session.totalBytes=size;
+                }catch(NumberFormatException ignored){}
+                return response;
+            }).build();
+        }
+        OkHttpDataSource.Factory source=new OkHttpDataSource.Factory(client).setUserAgent("VelaTV/1.6");
         String host=getIntent().getData().getHost();
         boolean drive=cloud() || "drive.usercontent.google.com".equalsIgnoreCase(host);
         DataSource.Factory transport=source;
@@ -270,7 +308,13 @@ public final class Cinema extends Activity {
         player.addListener(new Player.Listener(){
             @Override public void onRenderedFirstFrame(){
                 theater.measure();
+                if(seekStart>0){seekMs=android.os.SystemClock.elapsedRealtime()-seekStart;seekStart=0;}
                 if(firstFrame==0&&drive&&player!=null){
+                    String link=getIntent().getStringExtra("historyLink");
+                    if(link!=null){
+                        PublicDrive f=PublicDrive.parse(link);
+                        if(f!=null)Quick.settings(Cinema.this).edit().putBoolean("oauth."+f.id,cloud()).apply();
+                    }
                     Format video=player.getVideoFormat();
                     if(video!=null&&video.width>0&&video.height>0)
                         Quick.say(Cinema.this,"Tệp gốc  ·  "+video.width+" × "+video.height);
@@ -291,7 +335,7 @@ public final class Cinema extends Activity {
                 clearSeek();
                 if(e.errorCode>=3000 && e.errorCode<6000){offerVlc();return;}
                 long mark=firstFrame==0?position:player.getCurrentPosition();
-                if(!cloud()&&drive&&getIntent().hasExtra("historyLink")&&!getIntent().getBooleanExtra("renewed",false)&&expired(e)){
+                if(!cloud()&&drive&&getIntent().hasExtra("historyLink")&&!explain(e).contains("429")&&!explain(e).contains("hết lượt tải")&&!getIntent().getBooleanExtra("renewed",false)&&expired(e)){
                     switching=true;Quick.say(Cinema.this,"Đang lấy lại liên kết Drive…");
                     setResult(RESULT_FIRST_USER,new Intent().putExtra("position",mark).putExtra("autoRenew",true)
                         .putExtra("title",getIntent().getStringExtra("historyTitle")));finish();return;
@@ -302,8 +346,8 @@ public final class Cinema extends Activity {
                         .putExtra("why",explain(e)).putExtra("title",getIntent().getStringExtra("historyTitle")));
                     finish();return;
                 }
-                if((e.errorCode==2001||e.errorCode==2002)&&retries<3&&!explain(e).contains("không trả về")&&!explain(e).contains("hết lượt tải")){
-                    int wait=1500<<retries++;boolean playing=player.getPlayWhenReady();
+                if((e.errorCode==2001||e.errorCode==2002)&&retries<6&&!explain(e).contains("không trả về")&&!explain(e).contains("hết lượt tải")){
+                    int wait=Math.min(8000,900<<retries++);boolean playing=player.getPlayWhenReady();
                     Quick.say(Cinema.this,"Đang nối lại  ·  "+retries+"/3  ·  "+Quick.clock(mark));
                     handler.postDelayed(()->{if(player!=null&&!isFinishing()&&!switching){
                         player.seekTo(mark);player.prepare();player.setPlayWhenReady(playing);
@@ -311,13 +355,13 @@ public final class Cinema extends Activity {
                 }
                 boolean renew=!cloud() && drive && getIntent().hasExtra("historyLink");
                 error=Sheet.show(Cinema.this,"Chưa thể phát video",explain(e)+(mark>0?"\nVị trí xem  ·  "+Quick.clock(mark):"")+"\nVela TV "+Guest.version(Cinema.this),
-                    new String[]{renew?"Kết nối lại":"Thử lại","Thử VLC",cloud()?"Trở về":renew?"Xem trước Drive":"Mở trang"},
+                    new String[]{renew?"Kết nối lại":"Thử lại","Thử VLC",cloud()?"Trở về":renew?(Quick.settings(Cinema.this).getBoolean("strict",false)?"Trở về":"Xem trước Drive"):"Mở trang"},
                     ()->{
                         error=null;
                         if(renew){
                             setResult(RESULT_FIRST_USER,new Intent().putExtra("position",mark).putExtra("title",getIntent().getStringExtra("historyTitle")));finish();
                         }else if(player!=null){player.prepare();player.play();}
-                    },()->fallback(),()->{if(!cloud())setResult(RESULT_OK);finish();});
+                    },()->fallback(),()->{if(!cloud()&&(!renew||!Quick.settings(Cinema.this).getBoolean("strict",false)))setResult(RESULT_OK);finish();});
                 error.setOnCancelListener(d->finish());
             }
         });
@@ -341,8 +385,8 @@ public final class Cinema extends Activity {
         boolean right=k==KeyEvent.KEYCODE_MEDIA_FAST_FORWARD || (hidden&&k==KeyEvent.KEYCODE_DPAD_RIGHT);
         if(left||right){
             if(!down&&e.getAction()==KeyEvent.ACTION_UP&&e.getEventTime()-e.getDownTime()>350&&steps.pending()){handler.removeCallbacks(commitSeek);commitSeek.run();}
-            if(down&&player.isCurrentMediaItemSeekable()&&(e.getRepeatCount()==0||e.getEventTime()-lastRepeat>=115)){
-                lastRepeat=e.getEventTime();jump(right,e.getRepeatCount());
+            if(down&&player.isCurrentMediaItemSeekable()&&(e.getRepeatCount()==0||e.getEventTime()-lastRepeat>=Math.min(650,150+(e.getEventTime()-e.getDownTime())/8))){
+                lastRepeat=e.getEventTime();jump(right,e.getRepeatCount(),e.getEventTime()-e.getDownTime());
             }
             return true;
         }
@@ -379,7 +423,7 @@ public final class Cinema extends Activity {
         out.putBoolean("resume",player==null?resume:player.getPlayWhenReady());
     }
     @Override public void onStop(){
-        clearSeek();handler.removeCallbacksAndMessages(null);
+        if(info!=null)info.dismiss();if(theater!=null)theater.cancelCountdown();clearSeek();handler.removeCallbacksAndMessages(null);
         if(error!=null){error.dismiss();error=null;}
         if(player!=null){
             save(player.getPlaybackState()==Player.STATE_ENDED);position=player.getCurrentPosition();resume=player.getPlayWhenReady();

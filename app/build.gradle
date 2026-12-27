@@ -4,13 +4,15 @@ def store = env('VELA_KEYSTORE')
 android {
     namespace 'vn.vela.tv'
     compileSdk 35
+    buildFeatures { buildConfig true }
     defaultConfig {
+        buildConfigField "boolean", "LITE", env("VELA_LITE") == "1" ? "true" : "false"
         applicationId 'vn.vela.tv'
         minSdk 26
         targetSdk 35
         // CI passes a growing number so every release can update the previous one.
-        versionCode((env('VELA_CODE') ?: '18') as int)
-        versionName env('VELA_NAME') ?: '1.5'
+        versionCode((env('VELA_CODE') ?: '119') as int)
+        versionName env('VELA_NAME') ?: '1.6'
     }
     signingConfigs {
         release {
@@ -41,6 +43,7 @@ android {
     packaging {
         resources { excludes += ['META-INF/*.version', 'META-INF/**/LICENSE*', 'kotlin/**', '**/*.kotlin_builtins', 'DebugProbesKt.bin'] }
         jniLibs { excludes += ['lib/x86/**', 'lib/x86_64/**'] }
+        if (env('VELA_LITE') == '1') { jniLibs.excludes += ['**/libvlc*.so','**/libc++_shared.so'] }
     }
     lint { checkReleaseBuilds false }
     // The checks in /tests run on the build machine, against the host build of the Rust library.

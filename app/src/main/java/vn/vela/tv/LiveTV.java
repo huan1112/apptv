@@ -62,7 +62,27 @@ public final class LiveTV extends Activity {
     private java.util.Map<String,String> headers;
     private final Recovery recovery=new Recovery();
     private String[] counted;
-    private final Runnable settled=recovery::stable;
+    private long tuningStart;
+    private String scoreKey(String uri){return "metric."+book.key(last)+"."+Integer.toHexString(uri.hashCode());}
+    private final Runnable settled=this::onStable;
+    private void onStable(){
+        recovery.stable();
+        if(headers!=null||player==null||!player.isPlaying())return;
+        androidx.media3.common.Format f=player.getVideoFormat();
+        String k=scoreKey(sources[attempt]);
+        int score=Core.score(firstPlay,f==null?0:f.height,0);
+        book.p.edit().putInt(k,(score+book.p.getInt(k,score))/2).putLong(k+".time",System.currentTimeMillis()).apply();
+    };
+    private long firstPlay;
+    private final Runnable sleepTV=()->{if(player!=null)player.pause();finish();};
+    private void sleepMenu(){
+        new android.app.AlertDialog.Builder(this).setTitle("Hẹn dừng truyền hình")
+            .setItems(new String[]{"Hủy hẹn","30 phút","60 phút","90 phút"},(d,i)->{
+                root.removeCallbacks(sleepTV);
+                if(i>0)root.postDelayed(sleepTV,i*1800000L);
+                note(i==0?"Đã hủy hẹn":"Dừng sau "+(i*30)+" phút");
+            }).show();
+    }
     private int dp(int x){return Math.round(x*getResources().getDisplayMetrics().density);}
     private Button button(String title,Runnable action){
         Button b=new Button(this);b.setText(title);Ui.card(b,Ui.PANEL,Ui.TEXT);b.setTextSize(14);
@@ -76,8 +96,8 @@ public final class LiveTV extends Activity {
         page=new LinearLayout(this);page.setOrientation(LinearLayout.VERTICAL);root.addView(page);
         last=getPreferences(0).getInt("last",0);reload();
         String before=getPreferences(0).getString("previousKey",null);if(before!=null){int k=book.find(before,-1);previous=book.key(k).equals(before)?k:-1;}
-        book.refreshFree(false,this::freshen);book.refreshGuide(false,this::guideReady);
-        int requested=getIntent().getIntExtra("channel",-1);
+        book.refreshFree(getIntent().getBooleanExtra("refreshFree",false),this::freshen);book.refreshGuide(false,this::guideReady);
+        int requested=getIntent().getIntExtra("channel",getIntent().getBooleanExtra("resumeTV",false)?last:-1);
         if(state==null&&requested>=0&&requested<book.size())watch(requested);
         if(state!=null&&state.getBoolean("watch"))watch(last);
         String list=getIntent().getStringExtra("import");
@@ -302,6 +322,14 @@ public final class LiveTV extends Activity {
         cancelDigits();book.cancel();
         if(last!=n){previous=last;getPreferences(0).edit().putString("previousKey",book.key(previous)).apply();}
         preferred=book.p.getInt("best."+book.key(n),0);
+        String[] candidates=book.links(n,0);
+        int high=Integer.MIN_VALUE,previousBest=preferred;
+        for(int i=0;i<candidates.length;i++){
+            String k="metric."+book.key(n)+"."+Integer.toHexString(candidates[i].hashCode());
+            int score=System.currentTimeMillis()-book.p.getLong(k+".time",0)<86400000L?book.p.getInt(k,0):0;
+            if(i==previousBest)score+=60;
+            if(score>high){high=score;preferred=i;}
+        }
         asked=false;headers=null;
         sources=book.links(n,preferred);attempt=0;startSource(n);
     }
@@ -310,7 +338,7 @@ public final class LiveTV extends Activity {
         root.removeCallbacks(tune);root.removeCallbacks(settled);switches.reset();disarm();cancelHunt();
         if(counted!=sources){counted=sources;recovery.reset();}
         final long stamp=switches.generation;
-        last=n;direct=true;readyOnce=false;
+        last=n;direct=true;readyOnce=false;tuningStart=android.os.SystemClock.elapsedRealtime();
         try{
             if(player==null)setup();
             final ExoPlayer ex=player;http.setDefaultRequestProperties(headers!=null?headers:java.util.Collections.singletonMap("User-Agent","VelaTV/1.5"));
@@ -336,7 +364,7 @@ public final class LiveTV extends Activity {
                     if(player!=ex||!switches.accepts(stamp))return;
                     root.removeCallbacks(settled);
                     if(!playing)return;
-                    disarm();readyOnce=true;root.postDelayed(settled,Recovery.STABLE_MS);
+                    if(!readyOnce)firstPlay=android.os.SystemClock.elapsedRealtime()-tuningStart;disarm();readyOnce=true;root.postDelayed(settled,Recovery.STABLE_MS);
                     if(headers==null)book.p.edit().putInt("best."+book.key(n),(preferred+attempt)%sources.length).apply();
                     book.p.edit().putInt("recent",n).apply();
                     remember(n);book.mark(n,false);
@@ -356,7 +384,7 @@ public final class LiveTV extends Activity {
         if(player==null||dialog!=null)return;
         int n=last;
         dialog=new android.app.AlertDialog.Builder(this).setTitle(book.label(n))
-            .setItems(new String[]{"Danh sách kênh","Kênh tiếp theo","Kênh trước","Chất lượng  ·  "+LEVELS[level()],"Thử lại","Thông tin và lịch phát sóng",book.star(n)?"Bỏ yêu thích":"★ Thêm yêu thích","Kênh vừa xem","Chọn nguồn  ·  có "+sources.length+" nguồn"},(d,i)->{
+            .setItems(new String[]{"Danh sách kênh","Kênh tiếp theo","Kênh trước","Chất lượng  ·  "+LEVELS[level()],"Thử lại","Thông tin và lịch phát sóng",book.star(n)?"Bỏ yêu thích":"★ Thêm yêu thích","Kênh vừa xem","Chọn nguồn  ·  có "+sources.length+" nguồn","Hẹn dừng TV"},(d,i)->{
                 if(i==0)guide();
                 if(i==1||i==2)watch(next(n,i==1?1:-1));
                 if(i==3){int q=(level()+1)%3;getPreferences(0).edit().putInt("level",q).apply();quality();badge(LEVELS[q],2200);}
@@ -364,7 +392,7 @@ public final class LiveTV extends Activity {
                 if(i==5)details();
                 if(i==6)book.toggle(n);
                 if(i==7)recall();
-                if(i==8)pickSource(n);
+                if(i==8)pickSource(n);if(i==9)sleepMenu();
             }).create();
         dialog.setOnDismissListener(d->{if(dialog==d)dialog=null;});dialog.show();
     }
@@ -386,6 +414,9 @@ public final class LiveTV extends Activity {
         root.post(()->{
             if(player!=ex||!active||isFinishing()||!switches.accepts(stamp)||ex.isPlaying())return;
             root.removeCallbacks(settled);
+            if(headers==null&&sources.length>1){
+                String k=scoreKey(sources[attempt]);book.p.edit().putInt(k,Core.score(6000,0,2)).putLong(k+".time",System.currentTimeMillis()).apply();
+            }
             Recovery.Step step=recovery.failed(readyOnce,sources.length);
             if(step==Recovery.Step.GIVE_UP){unavailable(n);return;}
             if(dialog!=null)dialog.dismiss();
@@ -444,5 +475,5 @@ public final class LiveTV extends Activity {
     @Override protected void onSaveInstanceState(Bundle state){super.onSaveInstanceState(state);state.putBoolean("watch",direct);}
     @Override protected void onPause(){Remote.leave(this);cancelDigits();active=false;stopPlayer();super.onPause();}
     @Override protected void onResume(){super.onResume();Remote.enter(this);active=true;if(direct&&player==null)watch(last);}
-    @Override protected void onDestroy(){if(book!=null)book.cancel();release();super.onDestroy();}
+    @Override protected void onDestroy(){root.removeCallbacks(sleepTV);if(book!=null)book.cancel();release();super.onDestroy();}
 }

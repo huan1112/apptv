@@ -72,6 +72,11 @@ final class History {
     }
     /** Picking a film plays it: carry on where it stopped. The player menu has "Xem từ đầu". */
     static void ask(Activity a,Entry entry,Start start){
+        if(entry.pos>0&&Quick.settings(a).getBoolean("choose",true)){
+            new AlertDialog.Builder(a).setTitle(entry.title)
+                .setPositiveButton("Xem tiếp · "+Quick.clock(entry.pos),(d,i)->start.run(entry.pos))
+                .setNegativeButton("Từ đầu",(d,i)->start.run(0)).show();return;
+        }
         if(entry.pos>0)Quick.say(a,"Xem tiếp từ "+Quick.clock(entry.pos)+"  ·  bấm ↓ nếu muốn xem từ đầu");
         start.run(Math.max(0,entry.pos));
     }

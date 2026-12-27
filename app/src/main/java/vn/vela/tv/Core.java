@@ -9,5 +9,8 @@ final class Core {
     static native String folder(byte[] page,byte[] embed,byte[] sorted);
     static native boolean manifest(String url);
     static native String free(String list,String group,String only,boolean home);
+    static native String catalog(String titles);
+    static native int stride(long held);
+    static native int score(long ms,int height,int errors);
     static native int window(long network,long bitrate,boolean steady);
 }
