@@ -32,6 +32,7 @@ public final class Cinema extends Activity {
             return response;
         }).build();
     private DriveSource.Pool pool;
+    private DriveMedia original;
     private TvProfile profile;
     private void releaseReaders(){
         if(pool!=null){pool.dispose();pool=null;}
@@ -73,7 +74,7 @@ public final class Cinema extends Activity {
         String seek=player.isCurrentMediaItemSeekable()?"Có thể tua":"Chưa thể tua";
         String health=theater.media<=0||theater.network<=0?"Đang đo":theater.network<theater.media?"Mạng chậm hơn phim":player.getTotalBufferedDuration()<1500?"Đệm thấp":"Đủ băng thông ước tính";
         if(HayFeed.saved(getIntent().getStringExtra("historyLink"))!=null){
-            body+="\nTVHay  →  PhimAPI  →  "+getIntent().getData().getHost()+"   ·   HLS";
+            body+="\nNguồn phát  ·  "+getIntent().getData().getHost()+"   ·   HLS";
             if(mediaHost!=null)body+="\nMáy chủ đoạn phim  ·  "+mediaHost;
         }
         return body+"\n"+seek+"  ·  "+health+"\nTua gần nhất  "+(seekMs<0?"—":seekMs+" ms")+"   ·   Nối lại "+retries+" lần";
@@ -167,7 +168,7 @@ public final class Cinema extends Activity {
     private boolean expired(Throwable e){
         for(Throwable t=e;t!=null;t=t.getCause()){
             if(t instanceof androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException){
-                int c=((androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)t).responseCode;return c==401||c==403||c==410||c==429;}
+                int c=((androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)t).responseCode;return c==401||c==403||c==404||c==410||c==429;}
             if(t.getMessage()!=null&&t.getMessage().startsWith(HTML))return true;
         }
         return false;
@@ -182,7 +183,7 @@ public final class Cinema extends Activity {
         switching=true;
         long pos=player.getCurrentPosition();save(false);
         screen.setPlayer(null);player.release();player=null;releaseReaders();
-        startActivity(new Intent(this,VlcScreen.class).setData(getIntent().getData())
+        startActivity(new Intent(this,VlcScreen.class).setData(original==null?getIntent().getData():android.net.Uri.parse(original.url(getIntent().getDataString())))
             .putExtra("cloud",cloud()).putExtra("bytes",getIntent().getLongExtra("bytes",0))
             .putExtra("historyLink",getIntent().getStringExtra("historyLink"))
             .putExtra("historyTitle",getIntent().getStringExtra("historyTitle"))
@@ -228,7 +229,9 @@ public final class Cinema extends Activity {
         for(Throwable t=failure;t!=null;t=t.getCause()){
             if(t instanceof androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException){
                 int code=((androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)t).responseCode;
-                if(code==403||code==401)return "Máy chủ từ chối truy cập (HTTP "+code+"). Tệp có thể đã hết lượt tải. Hãy thử Trình phát Drive hoặc lấy lại liên kết.";
+                if(code==401)return "Cần đăng nhập lại bằng tài khoản có quyền truy cập (HTTP 401).";
+                if(code==403)return "Máy chủ từ chối tệp gốc (HTTP 403). Kiểm tra quyền tải và hạn mức của tệp.";
+                if(code==404)return "Không tìm thấy tệp hoặc tài khoản chưa có quyền xem (HTTP 404).";
                 if(code==429)return "Máy chủ đang giới hạn lượt truy cập. Hãy thử lại sau (HTTP 429).";
                 return "Máy chủ trả về HTTP "+code+". Hãy thử kết nối lại.";
             }
@@ -281,7 +284,8 @@ public final class Cinema extends Activity {
         OkHttpClient client=cloud()?Cloud.STREAM:HTTP;
         if(!cloud()&&"drive.usercontent.google.com".equalsIgnoreCase(getIntent().getData().getHost())){
             Theater session=theater;
-            client=DRIVE.newBuilder().addInterceptor(chain->{
+            original=new DriveMedia(PublicDrive.parse(getIntent().getStringExtra("historyLink")));
+            client=DRIVE.newBuilder().addInterceptor(original).addInterceptor(chain->{
                 Response response=chain.proceed(chain.request());
                 String range=response.header("Content-Range","");
                 try{
@@ -350,7 +354,7 @@ public final class Cinema extends Activity {
                 clearSeek();
                 if(e.errorCode>=3000 && e.errorCode<6000){offerVlc();return;}
                 long mark=firstFrame==0?position:player.getCurrentPosition();
-                if(!cloud()&&drive&&getIntent().hasExtra("historyLink")&&!explain(e).contains("429")&&!explain(e).contains("hết lượt tải")&&!getIntent().getBooleanExtra("renewed",false)&&expired(e)){
+                if(!cloud()&&drive&&getIntent().hasExtra("historyLink")&&firstFrame>0&&!explain(e).contains("429")&&!explain(e).contains("hết lượt tải")&&!getIntent().getBooleanExtra("renewed",false)&&expired(e)){
                     switching=true;Quick.say(Cinema.this,"Đang lấy lại liên kết Drive…");
                     setResult(RESULT_FIRST_USER,new Intent().putExtra("position",mark).putExtra("autoRenew",true)
                         .putExtra("title",getIntent().getStringExtra("historyTitle")));finish();return;

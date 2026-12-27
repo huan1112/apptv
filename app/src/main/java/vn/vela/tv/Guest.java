@@ -132,105 +132,37 @@ final class Guest {
     }
     private void load(PublicDrive item,boolean refresh){
         cancel();int n=generation;
-        if(item.folder && !refresh){
+        if(!item.folder){
+            DOWNLOAD.clear();
+            start(item,item.download());
+            return;
+        }
+        if(!refresh){
             List<PublicDrive> recent=folders.get(item.id);
             if(recent!=null&&android.os.SystemClock.elapsedRealtime()-times.get(item.id)<60000){choose(item,recent);return;}
             List<PublicDrive> saved=recent!=null?recent:owner.index.cached(item);
             if(!saved.isEmpty()){choose(item,saved);revalidate(item,saved);return;}
         }
         show(new AlertDialog.Builder(owner).setTitle(item.title)
-            .setMessage(item.folder?"Đang đọc thư mục công khai…":"Đang kiểm tra tệp gốc…")
+            .setMessage("Đang đọc thư mục công khai…")
             .setNegativeButton("Hủy",(d,i)->up()));
         worker.submit(()->{
             try{
-                if(item.folder){
-                    DriveList.Rows entries=DriveList.fetch(client,item,c->current=c);
-                    ui(n,()->{keep(item,entries);choose(item,entries);});
-                    return;
-                }
-                if(n!=generation)return;
-                DOWNLOAD.clear();
-                Call task=client.newCall(probe(item.download()));current=task;
-                if(n!=generation)return;
-                try(Response response=task.execute()){
-                    HttpUrl finalUrl=response.request().url();
-                    if(finalUrl.host().equals("accounts.google.com")||response.code()==401)
-                        throw new DriveList.Reason("Tệp chưa được chia sẻ công khai. Mở bằng mục Tài khoản nếu bạn có quyền xem.");
-                    if(response.code()==404)throw new DriveList.Reason("Tệp đã bị xóa hoặc sai liên kết.");
-                    if(response.code()==403||response.code()==429)throw new DriveList.Reason(LIMITED+"  (HTTP "+response.code()+")");
-                    if(!response.isSuccessful())throw new DriveList.Reason("Drive trả về HTTP "+response.code());
-                    String type=response.header("Content-Type","").toLowerCase(Locale.ROOT);
-                    if(!type.startsWith("text/html")){
-                        ui(n,()->start(item,item.download()));
-                    }else{
-                        if(!finalUrl.host().equals("drive.usercontent.google.com"))throw new DriveList.Reason(LIMITED);
-                        String page=text(response,256*1024),url=item.confirmation(page);
-                        if(url!=null){
-                            // The player consumes the confirmation URL once. It already checks
-                            // HTML, expired URLs and Range responses on the real media request.
-                            ui(n,()->start(item,url));return;
-                        }
-                        // No form. Try Google's plain "download anyway" address before giving up:
-                        // if the owner turned downloads off or the quota is used up, it says no as well.
-                        String plain=item.download()+"&confirm=t";
-                        if(PublicDrive.limit(PublicDrive.pageTitle(page))==null)ui(n,()->verify(item,plain));
-                        else{String why=report(PublicDrive.pageTitle(page),response.code(),finalUrl.host());ui(n,()->drivePlayer(item,why));}
-                    }
-                }
+                DriveList.Rows entries=DriveList.fetch(client,item,c->current=c);
+                ui(n,()->{keep(item,entries);choose(item,entries);});
             }catch(Exception e){
                 String msg=e instanceof DriveList.Reason?e.getMessage():
                     e instanceof java.net.UnknownHostException?"Không tìm thấy máy chủ Drive. Kiểm tra Wi-Fi và DNS.":
                     e instanceof javax.net.ssl.SSLException?"Không xác thực được kết nối HTTPS. Kiểm tra ngày giờ TV và mạng.":
                     e instanceof java.io.InterruptedIOException?"Mạng phản hồi chậm. Hãy thử lại.":"Kiểm tra quyền chia sẻ, kết nối và hạn mức Drive.";
                 ui(n,()->{
-                    List<PublicDrive> saved=item.folder?latest(item,owner.index.cached(item)):Collections.emptyList();
+                    List<PublicDrive> saved=latest(item,owner.index.cached(item));
                     if(!saved.isEmpty()){Quick.say(owner,"Chưa cập nhật được. Đang dùng danh sách đã lưu.");choose(item,saved);}
-                    else if(!item.folder&&e instanceof DriveList.Reason)drivePlayer(item,msg);
-                    else if(!item.folder)drivePlayer(item,msg);else unavailable(item,msg);
+                    else unavailable(item,msg);
                 });
             }
         });
     }
-    private static final String LIMITED="Drive từ chối yêu cầu tệp gốc.";
-    private static Request probe(String url){
-        // Ask for the whole file as the player does; only the headers are read. Google can hand out
-        // a small piece of a file whose download limit is used up and still refuse the player.
-        return new Request.Builder().url(url).header("Range","bytes=0-").header("Accept-Encoding","identity")
-            .header("User-Agent","VelaTV/1.5").build();
-    }
-    private static String report(String title,int code,String host){
-        String limit=PublicDrive.limit(title);
-        return (limit==null?"":limit+"\n\n")+(title.isEmpty()?"Google không ghi lý do":title)+"  ·  HTTP "+code+"  ·  "+host;
-    }
-    /** Null when Drive hands out the file, otherwise what it sent instead. */
-    private String refusal(String url){
-        try{
-            Call task=client.newCall(probe(url));current=task;
-            try(Response r=task.execute()){
-                boolean web=r.header("Content-Type","").toLowerCase(Locale.ROOT).startsWith("text/html");
-                if(r.isSuccessful()&&!web)return null;
-                String title="";
-                try{title=PublicDrive.pageTitle(text(r,256*1024));}catch(IOException ignored){}
-                return report(title,r.code(),r.request().url().host());
-            }
-        }catch(Exception e){return null;}  // A network fault is for the player to report and retry.
-    }
-    /** Make sure Drive really hands out the file before the player opens it. */
-    private void verify(PublicDrive item,String url){
-        int n=generation;
-        show(new AlertDialog.Builder(owner).setTitle(item.title).setMessage("Đang mở video…").setNegativeButton("Hủy",(d,i)->up()));
-        worker.submit(()->{
-            if(n!=generation)return;
-            String why=refusal(url),good=url;
-            if(why!=null){
-                String plain=item.download()+"&confirm=t";
-                if(n==generation&&!plain.equals(url)&&PublicDrive.limit(why)==null&&refusal(plain)==null){why=null;good=plain;}
-            }
-            String told=why,play=good;
-            ui(n,()->{if(told==null)start(item,play);else drivePlayer(item,told);});
-        });
-    }
-    // A preview is a different rendition. Never substitute it without a choice.
     void originalDenied(PublicDrive item,long pos,String why){
         requested=pos;drivePlayer(item,why);
     }

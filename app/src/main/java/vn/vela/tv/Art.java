@@ -34,9 +34,9 @@ final class Art {
     /** Shows the picture when it is ready. `width` is the size on screen in pixels. The view is cleared first. */
     static void into(ImageView v,String url,int width){into(v,url,width,null);}
     static void into(ImageView v,String url,int width,Runnable shown){
-        v.setTag(url);
+        v.animate().cancel();v.setAlpha(1f);v.setTag(url);
         if(url==null){v.setImageDrawable(null);return;}
-        Bitmap hit=memory.get(url);v.animate().cancel();v.setAlpha(1f);v.setImageBitmap(hit);if(hit!=null&&shown!=null)shown.run();
+        Bitmap hit=memory.get(url);v.setImageBitmap(hit);if(hit!=null&&shown!=null)shown.run();
         if(hit!=null||missing.contains(url))return;
         Context c=v.getContext().getApplicationContext();
         pool.execute(()->{
@@ -49,11 +49,11 @@ final class Art {
     }
     private static Bitmap load(Context c,String url,int width){
         try(Response r=net(c).newCall(new Request.Builder().url(url).header("User-Agent","VelaTV/1.6").build()).execute()){
-            if(!r.isSuccessful()){if(r.code()==404||r.code()==403)missing.add(url);return null;}
+            if(!r.isSuccessful())return null;
             byte[] d=Guest.data(r,MAX);
             BitmapFactory.Options o=new BitmapFactory.Options();o.inJustDecodeBounds=true;BitmapFactory.decodeByteArray(d,0,d.length,o);
-            if(o.outWidth<=0){missing.add(url);return null;}
-            int n=1;while(o.outWidth/(n*2)>=width)n*=2;
+            if(o.outWidth<=0||o.outHeight<=0)return null;
+            int n=1;while(o.outWidth/(n*2)>=Math.max(1,width)||o.outHeight/n>1024)n*=2;
             o.inJustDecodeBounds=false;o.inSampleSize=n;
             if("image/jpeg".equals(o.outMimeType))o.inPreferredConfig=Bitmap.Config.RGB_565;
             return BitmapFactory.decodeByteArray(d,0,d.length,o);

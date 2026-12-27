@@ -17,7 +17,9 @@ final class HayShelf {
     final int seq;
     final Dialog window;
     final LinearLayout[] rows=new LinearLayout[PATH.length];
-    final TextView status,feature;
+    final TextView status,feature,detail;
+    final ImageView cover;
+    Film selected;
     final LinearLayout body;
     final Runnable timer=()->refresh(false);
     HayShelf(TvHay owner,int generation){
@@ -25,7 +27,7 @@ final class HayShelf {
         window=new Dialog(b,android.R.style.Theme_Material_NoActionBar_Fullscreen);
         LinearLayout root=column();root.setBackgroundColor(Ui.INK);
         LinearLayout nav=new LinearLayout(b);nav.setGravity(Gravity.CENTER_VERTICAL);nav.setPadding(dp(18),dp(6),dp(14),dp(6));
-        nav.addView(Ui.text(b,"VELA   /   TVHay    ",18,Ui.GOLD,Ui.MEDIUM));
+        nav.addView(Ui.text(b,"VELA   /   Kho phim    ",18,Ui.GOLD,Ui.MEDIUM));
         action(nav,"Tìm phim",hay::search);
         action(nav,"Làm mới",()->hay.shelves(true));
         action(nav,"Trang web",()->hay.web(ROOT+"/",hay::menu));
@@ -35,12 +37,22 @@ final class HayShelf {
         status.setPadding(dp(20),0,0,0);root.addView(status);
         ScrollView scroll=new ScrollView(b);body=column();scroll.addView(body);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        feature=Ui.text(b,"▶   Sử Thi Odyssey    ·    Thuyết minh",22,Ui.TEXT,Ui.MEDIUM);
-        feature.setFocusable(true);feature.setTextColor(Ui.ink(Ui.TEXT));
-        feature.setBackground(Ui.states(b,0xff25344a,14));feature.setPadding(dp(20),0,dp(14),0);
-        feature.setOnClickListener(v->hay.open(saved(TvHay.ODYSSEY),"Sử Thi Odyssey",-1));
-        LinearLayout.LayoutParams hero=new LinearLayout.LayoutParams(-1,dp(68));
-        hero.setMargins(dp(18),dp(10),dp(18),0);body.addView(feature,hero);
+        LinearLayout spotlight=new LinearLayout(b);spotlight.setGravity(Gravity.CENTER_VERTICAL);
+        spotlight.setBackground(new android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,new int[]{0xff293446,Ui.INK}));
+        cover=new ImageView(b);cover.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        spotlight.addView(cover,new LinearLayout.LayoutParams(dp(86),dp(118)));
+        LinearLayout info=column();info.setPadding(dp(18),0,dp(12),0);
+        detail=Ui.text(b,"VELA   /   PHIM MỚI",12,Ui.GOLD,Ui.MEDIUM);
+        info.addView(detail);
+        feature=Ui.text(b,"Chọn phim để xem",22,Ui.TEXT,Ui.MEDIUM);
+        info.addView(feature,new LinearLayout.LayoutParams(-1,dp(42)));
+        LinearLayout actions=new LinearLayout(b);
+        action(actions,"▶  Phát",()->{if(selected!=null)hay.instant(selected,hay::menu);else hay.search();});
+        action(actions,"Chọn tập",()->{if(selected!=null)hay.episodesFor(selected,hay::menu);else hay.search();});
+        info.addView(actions);spotlight.addView(info,new LinearLayout.LayoutParams(0,-2,1));
+        LinearLayout.LayoutParams hero=new LinearLayout.LayoutParams(-1,dp(118));
+        hero.setMargins(dp(18),dp(10),dp(18),0);body.addView(spotlight,hero);
         for(int i=0;i<PATH.length;i++){
             final int k=i;
             LinearLayout head=new LinearLayout(b);head.setPadding(dp(20),dp(9),dp(18),0);
@@ -55,6 +67,11 @@ final class HayShelf {
         window.setOnCancelListener(d->hay.cancel());
         window.setOnDismissListener(d->body.removeCallbacks(timer));
     }
+    void highlight(Film film){
+        selected=film;feature.setText(film.name);
+        detail.setText(track(film.lang)+(film.year>0?"   /   "+film.year:""));
+        Art.into(cover,film.pic.isEmpty()?null:film.pic,300);
+    }
     int dp(int i){return Ui.dp(b,i);}
     LinearLayout column(){LinearLayout v=new LinearLayout(b);v.setOrientation(LinearLayout.VERTICAL);return v;}
     void action(LinearLayout bar,String name,Runnable click){
@@ -62,7 +79,7 @@ final class HayShelf {
         v.setOnClickListener(x->click.run());
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,dp(40));p.leftMargin=dp(8);bar.addView(v,p);
     }
-    void open(boolean force){window.show();feature.requestFocus();body.post(()->refresh(force));}
+    void open(boolean force){window.show();body.post(()->refresh(force));}
     void refresh(boolean force){
         if(!hay.alive(seq))return;
         if(!window.isShowing()||!Updates.foreground||b.isFinishing()){
@@ -107,7 +124,14 @@ final class HayShelf {
                     Film film=new Film(f.getString(0),f.getString(1),f.getString(2),f.getInt(3),f.getInt(4));
                     Poster p=new Poster(b,144).alone();p.setTag(film.id);
                     p.show(film.name,"▶",0);
-                    p.setOnClickListener(v->hay.episodesFor(film,hay::menu));
+                    if(selected==null||selected.id.equals(film.id))highlight(film);
+                    View.OnFocusChangeListener lift=p.getOnFocusChangeListener();
+                    p.setOnFocusChangeListener((v,on)->{
+                        if(lift!=null)lift.onFocusChange(v,on);
+                        if(on)highlight(film);
+                    });
+                    p.setOnClickListener(v->{if(film.lang==1)hay.instant(film,hay::menu);else hay.episodesFor(film,hay::menu);});
+                    p.setOnLongClickListener(v->{hay.episodesFor(film,hay::menu);return true;});
                     LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(116),-2);lp.rightMargin=dp(9);
                     row.addView(p,lp);
                     if(!film.pic.isEmpty())Art.into(p.picture,film.pic,300);

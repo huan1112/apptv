@@ -24,6 +24,7 @@ final class PublicDrive {
         return "";
     }
     static PublicDrive parse(String text){
+        if(text==null)return null;
         try{
             URI u=URI.create(text);
             if(!"https".equalsIgnoreCase(u.getScheme())||!"drive.google.com".equalsIgnoreCase(u.getHost())

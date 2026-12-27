@@ -12,7 +12,7 @@ final class Dubbed extends HorizontalScrollView {
         super(b);setHorizontalScrollBarEnabled(false);
         LinearLayout row=new LinearLayout(b);addView(row);
         int x=Ui.dp(b,18),y=Ui.dp(b,6);setPadding(x,y,x,y);Ui.open(this,row);
-        Poster tv=new Poster(b,76).alone();tv.show("TVHay · Kho phim","TVH",0);
+        Poster tv=new Poster(b,76).alone();tv.show("Kho phim thuyết minh","▶",0);
         tv.setOnClickListener(v->b.hay().menu());
         LinearLayout.LayoutParams gap=new LinearLayout.LayoutParams(Ui.dp(b,190),-2);gap.rightMargin=Ui.dp(b,10);row.addView(tv,gap);
         Poster premiere=new Poster(b,76).alone();premiere.show("Liệt Diễm · Tập 1","▶",0);

@@ -59,12 +59,12 @@ final class TvHay {
     void post(int n,Runnable task){b.runOnUiThread(()->{if(alive(n))task.run();});}
     interface Work{void run(int n)throws Exception;}
     private void fetch(String title,String page,Runnable up,Work work){
-        show(new AlertDialog.Builder(b).setTitle("TVHay").setMessage(title)
+        show(new AlertDialog.Builder(b).setTitle("Kho phim").setMessage(title)
             .setNegativeButton("Quay lại",(d,i)->{cancel();up.run();}),()->{cancel();up.run();});
         int n=generation;
         worker.submit(()->{
             try{work.run(n);}catch(Exception e){post(n,()->show(new AlertDialog.Builder(b)
-                .setTitle("TVHay chưa trả danh sách").setMessage("Kiểm tra kết nối hoặc mở trực tiếp trang phim.")
+                .setTitle("Chưa tải được danh sách phim").setMessage("Kiểm tra kết nối hoặc mở trực tiếp trang phim.")
                 .setPositiveButton("Mở trang",(d,i)->web(page,up))
                 .setNeutralButton("Thử lại",(d,i)->fetch(title,page,up,work))
                 .setNegativeButton("Quay lại",(d,i)->up.run()),up));}
@@ -88,7 +88,7 @@ final class TvHay {
     }
     void search(){
         EditText q=new EditText(b);q.setSingleLine();q.setHint("Nhập tên phim");
-        show(new AlertDialog.Builder(b).setTitle("Tìm trên TVHay").setView(q)
+        show(new AlertDialog.Builder(b).setTitle("Tìm phim").setView(q)
             .setPositiveButton("Tìm",(d,i)->find(q.getText().toString()))
             .setNeutralButton("Giọng nói",(d,i)->b.voice.start(b,q,this::find))
             .setNegativeButton("Quay lại",(d,i)->menu()),this::menu);
@@ -122,7 +122,7 @@ final class TvHay {
             }
         });
         grid.setOnItemClickListener((v,r,i,id)->episodesFor(list.get(i),()->grid(base,p,list,has,i)));
-        AlertDialog.Builder d=new AlertDialog.Builder(b).setTitle("TVHay  ·  Trang "+p).setView(grid)
+        AlertDialog.Builder d=new AlertDialog.Builder(b).setTitle("Kho phim  ·  Trang "+p).setView(grid)
             .setNeutralButton("Danh mục",(x,i)->menu());
         if(p>1)d.setNegativeButton("Trang trước",(x,i)->page(base,p-1));
         if(has)d.setPositiveButton("Trang sau",(x,i)->page(base,p+1));

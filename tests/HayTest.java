@@ -15,6 +15,7 @@ class HayTest {
         ok(HayFeed.saved("https://tvhay.buzz.invalid/xem/o/full")==null);
         ok(Core.hayFrame("https://player.phimapi.com/player/?url=https://a.kvp1226.com/fixture/index.m3u8").equals("https://a.kvp1226.com/fixture/index.m3u8"));
         ok(Core.shelf("[[\"a\",\"Mới\"],[\"a\",\"Cũ\"]]").equals("[[\"a\",\"Mới\"]]"));
+        ok(HayFeed.films("<a href='/phim/a' title='A'><img data-src='data:x' data-original='//team.vsmov.com/a.jpg'></a>").get(0).pic.equals("https://team.vsmov.com/a.jpg"));
         String fresh=HayFeed.latest("<a href='/phim/a' title='A'>Vietsub</a>"+
             "<a href='/phim/b' title='B'><img data-src='https://team.vsmov.com/b.jpg'>Thuyết Minh 2026</a>"+
             "<a href='/phim/c' title='C'>Lồng tiếng</a>");

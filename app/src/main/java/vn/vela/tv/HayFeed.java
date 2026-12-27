@@ -29,19 +29,36 @@ final class HayFeed {
         String v=label.toLowerCase(Locale.ROOT);
         return v.contains("thuyết minh")?1:v.contains("lồng tiếng")?2:0;
     }
-    static String track(int lang){return lang==1?"Thuyết minh":lang==2?"Lồng tiếng":"TVHay";}
+    static String track(int lang){return lang==1?"Thuyết minh":lang==2?"Lồng tiếng":"Bản phát";}
+    static String picture(Element image){
+        if(image==null)return null;
+        for(String field:new String[]{"data-src","data-original","data-lazy-src","data-srcset","srcset","src"}){
+            String src=image.attr(field).trim();
+            if(src.isEmpty())continue;
+            if(field.endsWith("srcset"))src=src.split("[,\\s]",2)[0];
+            if(src.startsWith("//"))src="https:"+src;
+            else if(src.startsWith("/"))src=ROOT+src;
+            if(src.matches("https://(?:team\\.vsmov\\.com|tvhay\\.buzz|phimimg\\.com|img\\.phimapi\\.com)/[^\\s]{1,512}"))return src;
+        }
+        return null;
+    }
     static List<Film> films(String html){
         Map<String,Film> films=new LinkedHashMap<>();
         for(Element a:Jsoup.parse(html).select("a[href][title]")){
             Matcher m=MOVIE.matcher(local(a.attr("href")));
             String name=a.attr("title").trim();
-            if(!m.matches()||name.isEmpty()||name.length()>240||films.containsKey(m.group(1)))continue;
+            if(!m.matches()||name.isEmpty()||name.length()>240)continue;
             Element img=a.selectFirst("img");
-            String pic=img==null?"":img.hasAttr("data-src")?img.attr("data-src"):img.attr("src");
-            if(!pic.matches("https://(?:team\\.vsmov\\.com|tvhay\\.buzz|phimimg\\.com|img\\.phimapi\\.com)/[^\\s]{1,512}"))pic=null;
+            String pic=picture(img);
+            if(pic==null)pic=picture(a.selectFirst("source"));
             String body=a.text();Matcher years=YEAR.matcher(body);
             int year=0;while(years.find())year=Integer.parseInt(years.group());
             String id=m.group(1);
+            Film prior=films.get(id);
+            if(prior!=null){
+                if(prior.pic==null&&pic!=null)films.put(id,new Film(id,prior.name,pic,prior.year>0?prior.year:year,prior.lang>0?prior.lang:language(body)));
+                continue;
+            }
             films.put(id,new Film(id,name,pic,year,language(body)));
             if(films.size()>=100)break;
         }
@@ -84,6 +101,6 @@ final class HayFeed {
     static Episode saved(String url){
         if(url==null||!url.startsWith(ROOT+"/xem/"))return null;
         Matcher m=WATCH.matcher(local(url));
-        return m.matches()?new Episode(m.group(1),m.group(2),url,"TVHay",0):null;
+        return m.matches()?new Episode(m.group(1),m.group(2),url,"Bản phát",0):null;
     }
 }
