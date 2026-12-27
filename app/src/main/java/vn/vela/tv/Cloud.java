@@ -50,13 +50,15 @@ public final class Cloud extends Activity {
     // Credentials stay in this process. Only the exact selected resource gets the bearer header.
     private static volatile Session active;
     private static final class Session {
-        final String url;volatile String token;
-        Session(String u,String t){url=u;token=t;}
+        final String url,resource;volatile String token;
+        Session(String u,String t,String key){url=u;token=t;resource=key;}
     }
     static Request authorize(Request request)throws IOException{
         Session s=active;
         if(s==null || !request.url().toString().equals(s.url))throw new IOException("Session expired");
-        return request.newBuilder().header("Authorization","Bearer "+s.token).build();
+        Request.Builder b=request.newBuilder().header("Authorization","Bearer "+s.token);
+        if(!s.resource.isEmpty())b.header(RESOURCE,s.resource);
+        return b.build();
     }
     private static volatile Context app;
     private static synchronized boolean renew(String used){
@@ -71,7 +73,13 @@ public final class Cloud extends Activity {
     private static AuthorizationRequest ask(){
         return AuthorizationRequest.builder().setRequestedScopes(Collections.singletonList(new Scope(SCOPE))).build();
     }
-    static final OkHttpClient STREAM=NET.newBuilder().addInterceptor(chain->{
+    private static final String RESOURCE="X-Goog-Drive-Resource-Keys";
+    static final OkHttpClient STREAM=NET.newBuilder().addNetworkInterceptor(chain->{
+        Request r=chain.request();
+        if(!r.url().isHttps()||!r.url().host().equals("www.googleapis.com")||r.url().port()!=443)
+            r=r.newBuilder().removeHeader(RESOURCE).build();
+        return chain.proceed(r);
+    }).addInterceptor(chain->{
         Request req=authorize(chain.request());
         Response r=chain.proceed(req);
         // Google tokens last about an hour, shorter than many films.
@@ -130,12 +138,13 @@ public final class Cloud extends Activity {
             }
         play(file,0);
     }
-    private void play(Item file,long pos){
+    private void play(Item file,long pos){play(file,pos,null);}
+    private void play(Item file,long pos,PublicDrive shared){
         if(token==null)return;
-        active=new Session(HttpUrl.get(file.url).toString(),token);
+        active=new Session(HttpUrl.get(file.url).toString(),token,shared==null?"":shared.resourceHeader());
         Intent next=new Intent(this,Cinema.class).setData(Uri.parse(file.url))
             .putExtra("cloud",true).putExtra("bytes",file.size).putExtra("startAt",pos);
-        String link=CloudRef.link(google,file.id);
+        String link=shared==null?CloudRef.link(google,file.id):shared.page();
         if(link!=null)next.putExtra("historyLink",link).putExtra("historyTitle",file.title);
         startActivityForResult(next,41);
     }
@@ -144,15 +153,36 @@ public final class Cloud extends Activity {
         if(ref==null||ref.google!=google){pending=null;resumed=false;home();return;}
         pending=null;
         String access=token;int seq=generation;long pos=getIntent().getLongExtra("pos",0);
-        status.setText("Đang mở lại phim…");
+        PublicDrive shared=ref.google?PublicDrive.shared(getIntent().getStringExtra("shared"),ref.id):null;
+        status.setText("Đang mở tệp gốc…");
         job=worker.submit(()->{
             try{
-                String about=ref.google?G+"/"+Uri.encode(ref.id)+"?fields=name,size&supportsAllDrives=true":M+"/items/"+Uri.encode(ref.id)+"?$select=name,size";
-                JSONObject f=request(new Request.Builder().url(about).header("Authorization","Bearer "+access).build());
+                String about=ref.google?G+"/"+Uri.encode(ref.id)+"?fields=name,size,capabilities(canDownload)&supportsAllDrives=true":M+"/items/"+Uri.encode(ref.id)+"?$select=name,size";
+                Request.Builder metadata=new Request.Builder().url(about).header("Authorization","Bearer "+access);
+                if(shared!=null&&!shared.key.isEmpty())metadata.header(RESOURCE,shared.resourceHeader());
+                JSONObject f=request(metadata.build());
+                JSONObject caps=f.optJSONObject("capabilities");
+                if(ref.google&&caps!=null&&!caps.optBoolean("canDownload",true)){
+                    ui(seq,()->denied(shared,"Tài khoản này không có quyền tải tệp gốc."));return;
+                }
                 Item item=new Item(f.getString("name"),media(ref.google,ref.id),f.optLong("size",0),false,ref.id);
-                ui(seq,()->play(item,pos));
-            }catch(Exception e){ui(seq,()->{resumed=false;home();Quick.say(this,"Không mở lại được phim này. Kiểm tra tài khoản và quyền xem.");});}
+                ui(seq,()->{
+                    if(shared!=null&&pos<0&&Quick.settings(this).getBoolean("remember",true)){
+                        for(History.Entry e:History.read(this))if(shared.page().equals(e.link)){
+                            History.ask(this,e,p->play(item,p,shared));return;
+                        }
+                    }
+                    play(item,Math.max(0L,pos),shared);
+                });
+            }catch(Exception e){ui(seq,()->denied(shared,"Không lấy được thông tin tệp. Kiểm tra mạng, tài khoản và quyền xem."));}
         });
+    }
+    private void denied(PublicDrive shared,String message){
+        if(shared==null){resumed=false;home();Quick.say(this,message);return;}
+        new AlertDialog.Builder(this).setTitle("Chưa mở được bản gốc").setMessage(message)
+            .setPositiveButton("Trở về",(d,i)->finish())
+            .setNegativeButton("Xem trước",(d,i)->{setResult(RESULT_OK,new Intent().putExtra("preview",shared.page()));finish();})
+            .setOnCancelListener(d->finish()).show();
     }
     @Override protected void onStart(){
         super.onStart();

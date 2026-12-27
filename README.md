@@ -7,6 +7,12 @@ Trình duyệt web, xem phim Google Drive / OneDrive và truyền hình cho Andr
 - `native/` viết bằng Rust: đọc thư mục Drive, đọc danh sách M3U, nhận diện link luồng gốc, lọc quảng cáo, phân loại URL, tính bộ đệm.
 - `app/` là lớp giao diện mỏng gọi API của Android: WebView, Media3 (giải mã phần cứng), LibVLC dự phòng, OkHttp.
 
+## Phim Drive và độ phân giải
+
+Vela thử tệp gốc công khai trước, giữ cookie tải tạm trong RAM cho trình phát và thao tác tua. Khi Drive từ chối, chọn **Bản gốc · Google** để mở đúng phim bằng tài khoản có quyền tải. Vela dùng Drive API, kiểm tra quyền và gửi khóa tài nguyên nếu liên kết có khóa. Cần cấu hình OAuth như bên dưới. Hạn mức Drive vẫn áp dụng. **Xem trước** chỉ mở khi bạn chọn và có thể giảm độ phân giải.
+
+Khi phát bằng Media3, ứng dụng báo kích thước hình của luồng video nếu có. Bấm ↑ để xem thông tin. Chất lượng phụ thuộc tệp nguồn và bộ giải mã.
+
 ## Có gì mới ở 1.5
 
 - Logo cho từng kênh, lấy theo mã kênh công khai của iptv-org (`tools/logos.py` tạo lại bảng địa chỉ).
@@ -20,7 +26,7 @@ Trình duyệt web, xem phim Google Drive / OneDrive và truyền hình cho Andr
 - Phim mở từ mục Tài khoản được nhớ chỗ xem và hiện ở *Tiếp tục xem*.
 - Trình duyệt có con trỏ điều khiển bằng phím mũi tên (nút *Chuột*).
 - Phim đang xem dở được gửi lên hàng "Xem tiếp" của màn hình chính TV, nếu TV cho phép.
-- Phim Drive: sửa trang xác nhận tải tệp lớn; Google từ chối thì ghi lý do và mở trình phát Drive.
+- Phim Drive: sửa trang xác nhận tải tệp lớn; Google từ chối thì ghi lý do và cho chọn nguồn.
 - `tests/` chạy tự động trước khi build ra APK.
 - Trang chủ có hàng *Phim thuyết minh*: kênh YouTube của iQIYI và YOUKU, mở bằng ứng dụng YouTube trên TV (danh sách ở `Dubbed.java`).
 
@@ -29,7 +35,7 @@ Trình duyệt web, xem phim Google Drive / OneDrive và truyền hình cho Andr
 **Google Drive**
 - Hiện đủ mục trong thư mục. Trang Drive chỉ trả 50 mục đầu, Vela ghép thêm danh sách nhúng khi thư mục lớn hơn. Nếu Google vẫn giấu bớt, đầu danh sách sẽ ghi "Chưa đủ".
 - Danh sách đã lưu hiện ngay, sau đó luôn đối chiếu lại với Drive.
-- Tệp bị chủ sở hữu tắt tải xuống hoặc hết lượt tải được mở bằng trình phát chính thức của Drive.
+- Tệp bị chủ sở hữu tắt tải xuống hoặc hết lượt tải có thể mở bằng trình phát chính thức của Drive.
 - Mục Tài khoản duyệt được Drive của tôi, Được chia sẻ với tôi, Bộ nhớ dùng chung và cây thư mục OneDrive. Phiên Google tự nối lại.
 
 **Truyền hình**

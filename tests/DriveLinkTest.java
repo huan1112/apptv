@@ -14,6 +14,16 @@ class DriveLinkTest{
   ok(PublicDrive.pageTitle("<html></html>").isEmpty());
   ok(PublicDrive.limit("Google Drive - Quota exceeded").contains("hết lượt tải"));
   ok(PublicDrive.limit("Google Drive - Virus scan warning")==null&&PublicDrive.limit("")==null);
+  PublicDrive keyed=PublicDrive.shared(f.page()+"&resourcekey=key-12",f.id);
+  ok(keyed!=null&&keyed.resourceHeader().equals(f.id+"/key-12"));
+  ok(keyed.download().endsWith("&resourcekey=key-12"));
+  ok(keyed.confirmation(page).contains("&resourcekey=key-12&confirm=t"));
+  ok(PublicDrive.shared(keyed.page(),"otherfile0000000")==null);
+  ok(PublicDrive.shared(null,f.id)==null);
+  ok(PublicDrive.shared("https://drive.google.com/drive/folders/"+f.id,f.id)==null);
+  ok(PublicDrive.shared("https://drive.google.com.fake.org/file/d/"+f.id,f.id)==null);
+  ok(PublicDrive.shared(f.page()+"&resourcekey=a%0D%0Ab",f.id).resourceHeader().isEmpty());
+  ok(PublicDrive.limit("Drive - QUOTA EXCEEDED")!=null);
   System.out.println("PASS Drive confirmation");
  }
 }

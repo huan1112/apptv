@@ -145,7 +145,7 @@ public final class Cinema extends Activity {
     private boolean expired(Throwable e){
         for(Throwable t=e;t!=null;t=t.getCause()){
             if(t instanceof androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException){
-                int c=((androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)t).responseCode;return c==401||c==403||c==410;}
+                int c=((androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)t).responseCode;return c==401||c==403||c==410||c==429;}
             if(t.getMessage()!=null&&t.getMessage().startsWith(HTML))return true;
         }
         return false;
@@ -182,7 +182,7 @@ public final class Cinema extends Activity {
         badge.setText((forward?"＋":"−")+seconds+"   "+Quick.clock(next)+(duration>0?"   /   "+Quick.clock(duration):""));
         badge.setVisibility(View.VISIBLE);handler.removeCallbacks(commitSeek);handler.postDelayed(commitSeek,repeat>0?180:150);
     }
-    private static final OkHttpClient DRIVE=HTTP.newBuilder()
+    private static final OkHttpClient DRIVE=HTTP.newBuilder().cookieJar(Guest.DOWNLOAD)
         .protocols(java.util.Collections.singletonList(Protocol.HTTP_1_1))
         .readTimeout(40,TimeUnit.SECONDS)
         .addInterceptor(chain->{
@@ -270,6 +270,11 @@ public final class Cinema extends Activity {
         player.addListener(new Player.Listener(){
             @Override public void onRenderedFirstFrame(){
                 theater.measure();
+                if(firstFrame==0&&drive&&player!=null){
+                    Format video=player.getVideoFormat();
+                    if(video!=null&&video.width>0&&video.height>0)
+                        Quick.say(Cinema.this,"Tệp gốc  ·  "+video.width+" × "+video.height);
+                }
                 if(firstFrame==0)firstFrame=Math.max(1,android.os.SystemClock.elapsedRealtime()-opened);
             }
             @Override public void onPlaybackStateChanged(int state){if(state==Player.STATE_ENDED)theater.finishEpisode();else if(state==Player.STATE_READY&&player!=null&&player.getCurrentPosition()<1500)theater.ended=false;}
@@ -291,6 +296,12 @@ public final class Cinema extends Activity {
                     setResult(RESULT_FIRST_USER,new Intent().putExtra("position",mark).putExtra("autoRenew",true)
                         .putExtra("title",getIntent().getStringExtra("historyTitle")));finish();return;
                 }
+                if(!cloud()&&drive&&getIntent().hasExtra("historyLink")&&expired(e)){
+                    switching=true;
+                    setResult(RESULT_FIRST_USER+2,new Intent().putExtra("position",mark)
+                        .putExtra("why",explain(e)).putExtra("title",getIntent().getStringExtra("historyTitle")));
+                    finish();return;
+                }
                 if((e.errorCode==2001||e.errorCode==2002)&&retries<3&&!explain(e).contains("không trả về")&&!explain(e).contains("hết lượt tải")){
                     int wait=1500<<retries++;boolean playing=player.getPlayWhenReady();
                     Quick.say(Cinema.this,"Đang nối lại  ·  "+retries+"/3  ·  "+Quick.clock(mark));
@@ -300,7 +311,7 @@ public final class Cinema extends Activity {
                 }
                 boolean renew=!cloud() && drive && getIntent().hasExtra("historyLink");
                 error=Sheet.show(Cinema.this,"Chưa thể phát video",explain(e)+(mark>0?"\nVị trí xem  ·  "+Quick.clock(mark):"")+"\nVela TV "+Guest.version(Cinema.this),
-                    new String[]{renew?"Kết nối lại":"Thử lại","Thử VLC",cloud()?"Trở về":renew?"Trình phát Drive":"Mở trang"},
+                    new String[]{renew?"Kết nối lại":"Thử lại","Thử VLC",cloud()?"Trở về":renew?"Xem trước Drive":"Mở trang"},
                     ()->{
                         error=null;
                         if(renew){

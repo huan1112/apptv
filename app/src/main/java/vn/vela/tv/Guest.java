@@ -12,8 +12,31 @@ final class Guest {
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     static final OkHttpClient HTTP=new OkHttpClient.Builder().followSslRedirects(false)
         .connectTimeout(12,TimeUnit.SECONDS).readTimeout(25,TimeUnit.SECONDS).build();
+    // Only anonymous download cookies, scoped to this one host and kept in memory.
+    static final class DownloadCookies implements CookieJar {
+        private final Map<String,Cookie> jar=new LinkedHashMap<>();
+        private boolean accepts(HttpUrl u){
+            return u.isHttps()&&u.port()==443&&u.host().equals("drive.usercontent.google.com");
+        }
+        synchronized void clear(){jar.clear();}
+        public synchronized void saveFromResponse(HttpUrl u,List<Cookie> cookies){
+            if(!accepts(u))return;
+            for(Cookie c:cookies){
+                String k=c.name()+"\n"+c.path();
+                if(c.expiresAt()<=System.currentTimeMillis())jar.remove(k);
+                else if(jar.size()<24||jar.containsKey(k))jar.put(k,c);
+            }
+        }
+        public synchronized List<Cookie> loadForRequest(HttpUrl u){
+            List<Cookie> out=new ArrayList<>();
+            if(accepts(u))for(Cookie c:jar.values())
+                if(c.expiresAt()>System.currentTimeMillis()&&c.matches(u))out.add(c);
+            return out;
+        }
+    }
+    static final DownloadCookies DOWNLOAD=new DownloadCookies();
     private final OkHttpClient client=HTTP.newBuilder()
-        .cookieJar(CookieJar.NO_COOKIES).followSslRedirects(false)
+        .cookieJar(DOWNLOAD).followSslRedirects(false)
         .connectTimeout(12,TimeUnit.SECONDS).readTimeout(22,TimeUnit.SECONDS)
         .callTimeout(45,TimeUnit.SECONDS).build();
     private Dialog dialog;
@@ -24,7 +47,7 @@ final class Guest {
         generation++;Call call=current;if(call!=null)call.cancel();
         if(dialog!=null){dialog.dismiss();dialog=null;}
     }
-    void destroy(){cancel();worker.shutdownNow();}
+    void destroy(){cancel();worker.shutdownNow();DOWNLOAD.clear();}
     private void show(AlertDialog.Builder builder){
         if(dialog!=null)dialog.dismiss();
         dialog=builder.setOnCancelListener(d->up()).show();
@@ -120,6 +143,8 @@ final class Guest {
                     ui(n,()->{keep(item,entries);choose(item,entries);});
                     return;
                 }
+                if(n!=generation)return;
+                DOWNLOAD.clear();
                 Call task=client.newCall(probe(item.download()));current=task;
                 if(n!=generation)return;
                 try(Response response=task.execute()){
@@ -139,7 +164,7 @@ final class Guest {
                         // No form. Try Google's plain "download anyway" address before giving up:
                         // if the owner turned downloads off or the quota is used up, it says no as well.
                         String plain=item.download()+"&confirm=t";
-                        if(refusal(plain)==null)ui(n,()->verify(item,plain));
+                        if(PublicDrive.limit(PublicDrive.pageTitle(page))==null)ui(n,()->verify(item,plain));
                         else{String why=report(PublicDrive.pageTitle(page),response.code(),finalUrl.host());ui(n,()->drivePlayer(item,why));}
                     }
                 }
@@ -151,13 +176,13 @@ final class Guest {
                 ui(n,()->{
                     List<PublicDrive> saved=item.folder?latest(item,owner.index.cached(item)):Collections.emptyList();
                     if(!saved.isEmpty()){Quick.say(owner,"Chưa cập nhật được. Đang dùng danh sách đã lưu.");choose(item,saved);}
-                    else if(!item.folder&&msg.startsWith(LIMITED))drivePlayer(item,msg);
+                    else if(!item.folder&&e instanceof DriveList.Reason)drivePlayer(item,msg);
                     else unavailable(item,msg);
                 });
             }
         });
     }
-    private static final String LIMITED="Google đã giới hạn lượt tải của tệp gốc. Hãy thử trình phát của Drive, tệp vẫn thường xem được ở đó.";
+    private static final String LIMITED="Drive từ chối yêu cầu tệp gốc.";
     private static Request probe(String url){
         // Ask for the whole file as the player does; only the headers are read. Google can hand out
         // a small piece of a file whose download limit is used up and still refuse the player.
@@ -190,17 +215,30 @@ final class Guest {
             String why=refusal(url),good=url;
             if(why!=null){
                 String plain=item.download()+"&confirm=t";
-                if(n==generation&&refusal(plain)==null){why=null;good=plain;}
+                if(n==generation&&!plain.equals(url)&&PublicDrive.limit(why)==null&&refusal(plain)==null){why=null;good=plain;}
             }
             String told=why,play=good;
             ui(n,()->{if(told==null)start(item,play);else drivePlayer(item,told);});
         });
     }
-    /** Google keeps the original back, so go straight to its own player instead of asking. */
+    // A preview is a different rendition. Never substitute it without a choice.
+    void originalDenied(PublicDrive item,long pos,String why){
+        requested=pos;drivePlayer(item,why);
+    }
     private void drivePlayer(PublicDrive item,String why){
+        long pos=requested;
         cancel();requested=-1;
-        Quick.say(owner,(PublicDrive.limit(why)!=null?"Tệp gốc hết lượt tải":"Google không cho tải tệp gốc")+". Đang phát bằng trình phát Drive, tối đa 1080p.");
-        owner.browse(item.preview());
+        show(new AlertDialog.Builder(owner).setTitle("Chưa mở được tệp gốc")
+            .setMessage(why+"\n\nThử tài khoản Google có quyền tải tệp này. Bản xem trước có thể chỉ đạt 1080p và mất HDR.")
+            .setPositiveButton("Bản gốc · Google",(d,i)->account(item,pos))
+            .setNeutralButton("Thử lại",(d,i)->{requested=pos;load(item);})
+            .setNegativeButton("Xem trước",(d,i)->owner.browse(item.preview())));
+    }
+    private void account(PublicDrive item,long pos){
+        String link=CloudRef.link(true,item.id);
+        if(link==null){up();return;}
+        owner.startActivityForResult(new android.content.Intent(owner,Cloud.class)
+            .putExtra("resume",link).putExtra("shared",item.page()).putExtra("pos",pos),73);
     }
     static String version(android.content.Context c){
         try{return c.getPackageManager().getPackageInfo(c.getPackageName(),0).versionName;}

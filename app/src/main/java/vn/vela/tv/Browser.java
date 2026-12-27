@@ -346,7 +346,21 @@ public final class Browser extends Activity {
     @Override protected void onActivityResult(int code,int result,Intent data){
         super.onActivityResult(code,result,data);
         if(code==Voice.REQUEST){voice.result(this,result,data);return;}
+        if(code==73){
+            String link=result==RESULT_OK&&data!=null?data.getStringExtra("preview"):null;
+            PublicDrive f=link==null?null:PublicDrive.parse(link);
+            if(f!=null&&!f.folder)browse(f.preview());
+            else if(guest!=null)guest.returnToFolder();
+            return;
+        }
         if(code==7){playing=false;
+            if(result==RESULT_FIRST_USER+2&&data!=null&&pending!=null){
+                PublicDrive f=PublicDrive.parse(pending);
+                if(f!=null&&!f.folder){
+                    guest().originalDenied(new PublicDrive(f.id,f.key,data.getStringExtra("title"),false),
+                        data.getLongExtra("position",0),data.getStringExtra("why"));return;
+                }
+            }
             if(result==RESULT_FIRST_USER+1&&data!=null){
                 PublicDrive n=PublicDrive.parse(data.getStringExtra("next"));
                 if(n!=null){guest().next(new PublicDrive(n.id,n.key,data.getStringExtra("nextName"),false));return;}

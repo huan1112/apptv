@@ -39,6 +39,12 @@ final class PublicDrive {
         }catch(IllegalArgumentException ignored){}
         return null;
     }
+    static PublicDrive shared(String link,String expectedId){
+        if(link==null)return null;
+        PublicDrive file=parse(link);
+        return file!=null&&!file.folder&&file.id.equals(expectedId)?file:null;
+    }
+    String resourceHeader(){return key.isEmpty()?"":id+"/"+key;}
     String page(){return "https://drive.google.com/"+(folder?"drive/folders/"+id:"file/d/"+id+"/view")
         +"?usp=sharing"+(key.isEmpty()?"":"&resourcekey="+key);}
     /** Google's own player. Still works for many files whose download quota is used up. */
@@ -80,7 +86,7 @@ final class PublicDrive {
     }
     /** Plain words for Google's download-limit page; null for any other page. */
     static String limit(String title){
-        return title.contains("Quota exceeded")
+        return title.toLowerCase(Locale.ROOT).contains("quota exceeded")
             ?"Google báo phim này tạm hết lượt tải vì nhiều người xem. Hãy thử lại sau, có thể tới 24 giờ, hoặc xem bằng Trình phát Drive.":null;
     }
     @Override public String toString(){return (folder?"▸  ":"▶  ")+title;}
