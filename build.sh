@@ -36,9 +36,9 @@ cp "$out/app-universal-release.apk" "dist/VelaTV-$name.apk"
 cp "$out/app-arm64-v8a-release.apk" "dist/VelaTV-$name-ARM64.apk"
 cp "$out/app-armeabi-v7a-release.apk" "dist/VelaTV-$name-ARM32.apk"
 for abi in arm64-v8a armeabi-v7a; do unzip -tq "dist/VelaTV-$name.apk" "lib/$abi/libvela.so"; done
-ls -l dist
 # Optional lightweight install. All native Drive and Media3 functionality stays.
 VELA_LITE=1 gradle --no-daemon :app:assembleRelease
 cp "$out/app-universal-release.apk" "dist/VelaTV-$name-Lite.apk"
 unzip -tq "dist/VelaTV-$name-Lite.apk" 'lib/arm64-v8a/libvela.so'
 if unzip -Z1 "dist/VelaTV-$name-Lite.apk" | grep 'libvlc.*so$'; then exit 1; fi
+ls -l dist

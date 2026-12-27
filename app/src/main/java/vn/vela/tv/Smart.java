@@ -4,7 +4,7 @@ final class Smart {
     final String query,base;
     final int flags;
     Smart(String line){
-        String[] p=line.split("\t",-1);query=p[0];base=p[1];flags=Integer.parseInt(p[2]);
+        String[] p=line.split("\t",-1);query=p[0];base=p.length>1?p[1]:query;flags=p.length>2?Integer.parseInt(p[2]):0;
     }
     static String safe(String s){return s.replace('\n',' ').replace('\r',' ');}
     static Smart of(String s){return new Smart(Core.catalog(safe(s)));}
@@ -14,7 +14,9 @@ final class Smart {
         for(PublicDrive f:rows){
             if(raw.length()>64000){flush(raw,out);raw.setLength(0);}
             String title=safe(f.title);
-            raw.append(title,0,Math.min(4096,title.length())).append('\n');
+            int end=Math.min(4096,title.length());
+            if(end>0&&Character.isHighSurrogate(title.charAt(end-1)))end--;
+            raw.append(title,0,end).append('\n');
         }
         flush(raw,out);return out;
     }

@@ -62,6 +62,7 @@ public final class LiveTV extends Activity {
     private java.util.Map<String,String> headers;
     private final Recovery recovery=new Recovery();
     private String[] counted;
+    private ExoPlayer player;
     private long tuningStart;
     private String scoreKey(String uri){return "metric."+book.key(last)+"."+Integer.toHexString(uri.hashCode());}
     private final Runnable settled=this::onStable;
@@ -206,7 +207,6 @@ public final class LiveTV extends Activity {
             return c;
         }
     };
-    private ExoPlayer player;
     private void unavailable(int n){
         disarm();
         // Last resort for the built-in channels: the broadcaster's own stream, read without showing its page.

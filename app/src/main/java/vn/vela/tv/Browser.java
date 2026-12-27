@@ -175,7 +175,7 @@ public final class Browser extends Activity {
             if(!getIntent().hasExtra("resume")&&Quick.settings(this).getBoolean("startTV",false))
                 startActivity(new Intent(this,LiveTV.class).putExtra("resumeTV",true));
             else resumeFrom(getIntent());
-            if(Quick.settings(this).getBoolean("discover",false)&&System.currentTimeMillis()-Quick.settings(this).getLong("scanned",0)>21600000)index.scan(false);
+            if(!Quick.settings(this).getBoolean("startTV",false)&&Quick.settings(this).getBoolean("discover",false)&&System.currentTimeMillis()-Quick.settings(this).getLong("scanned",0)>21600000)index.scan(false);
         }
     }
     /** A film picked in the TV home screen's "continue watching" row. Only films already in history play. */
