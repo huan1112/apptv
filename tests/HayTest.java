@@ -22,6 +22,10 @@ class HayTest {
         ok(fresh.equals("[[\"b\",\"B\",\"https://team.vsmov.com/b.jpg\",2026]]"));
         List<HayFeed.Episode> series=HayFeed.episodes("<div class='source-container'>Thuyết Minh "+
             "<a href='/xem/o/tap-3?sv=0'>3</a> <a href='/xem/o/tap-1?sv=0'>1</a></div>",films.get(0));
+        HayFeed.Episode two=new HayFeed.Episode("o","tap-2",HayFeed.ROOT+"/xem/o/tap-2?sv=0","Thuyết minh",1);
+        ok(HayFeed.following(series,two)==series.get(0));
+        ok(HayFeed.following(series,series.get(1))==null);
+        ok(HayFeed.following(series,new HayFeed.Episode("o","tap-2",two.href+"1","Thuyết minh",1))==null);
         ok(HayFeed.preferred(series,null).part.equals("tap-1"));
         ok(HayFeed.preferred(series,series.get(0).href).part.equals("tap-3"));
         ok(HayFeed.preferred(links,null).part.equals("full"));

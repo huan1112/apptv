@@ -172,3 +172,7 @@ pub unsafe extern "system" fn Java_vn_vela_tv_Core_hayFrame(env:*mut JNIEnv,_:jc
 pub unsafe extern "system" fn Java_vn_vela_tv_Core_shelf(env:*mut JNIEnv,_:jclass,s:jstring)->jstring{
     java_text(env,tvhay::shelf(&input(env,s).unwrap_or_default()))
 }
+#[no_mangle]
+pub extern "system" fn Java_vn_vela_tv_Core_ahead(_:*mut JNIEnv,_:jclass,base:jint,net:i64,rate:i64,seek:jboolean,mb:jint)->jint{
+    smart::ahead(base,net,rate,seek!=0,mb)
+}

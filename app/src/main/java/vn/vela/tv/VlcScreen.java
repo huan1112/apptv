@@ -42,7 +42,7 @@ public final class VlcScreen extends Activity {
             .setPositiveButton("Quay lại",(d,i)->finish()).setOnCancelListener(d->finish()).show();
     }
     @Override public void onStart(){
-        super.onStart();if(failed)return;
+        super.onStart();Art.playback(true);if(failed)return;
         restored=false;
         long deadline=getIntent().getLongExtra("sleepAt",0);
         if(deadline>0)ui.postDelayed(sleep,Math.max(0,deadline-SystemClock.elapsedRealtime()));
@@ -115,6 +115,6 @@ public final class VlcScreen extends Activity {
         if(player!=null){pos=Math.max(0,player.getTime());History.save(this,pos,player.getLength(),ended);player.setEventListener(null);player.stop();player.detachViews();player.release();player=null;}
         if(engine!=null){engine.release();engine=null;}
         if(fd!=null){try{fd.close();}catch(Exception ignored){}fd=null;}
-        if(io!=null){io.quitSafely();io=null;}remote=null;HomeRow.sync(this);super.onStop();
+        if(io!=null){io.quitSafely();io=null;}remote=null;HomeRow.sync(this);Art.playback(false);super.onStop();
     }
 }

@@ -12,7 +12,7 @@ android {
         targetSdk 35
         // CI passes a growing number so every release can update the previous one.
         versionCode((env('VELA_CODE') ?: '119') as int)
-        versionName env('VELA_NAME') ?: '1.6'
+        versionName env('VELA_NAME') ?: '1.7'
     }
     signingConfigs {
         release {

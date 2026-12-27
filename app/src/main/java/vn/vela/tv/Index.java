@@ -43,14 +43,7 @@ final class Index {
         if(!db.contains(dir.id)&&keys.size()>=64)ed.remove(keys.iterator().next());
         ed.putString(dir.id,a.toString()).apply();
     }
-    void list(boolean fresh){collect(-1,fresh);}
-    void collection(int mode){collect(mode,false);}
-    private volatile int generation;
-    private void collect(int mode,boolean fresh){
-        int seq=++generation;
-        List<PublicDrive> roots=pins();
-        thread.execute(()->{
-        if(stop||generation!=seq)return;
+    private LinkedHashMap<String,PublicDrive> library(List<PublicDrive> roots){
         LinkedHashMap<String,PublicDrive> all=new LinkedHashMap<>();
         ArrayDeque<PublicDrive> queue=new ArrayDeque<>(roots);Set<String> seen=new HashSet<>();
         while(!queue.isEmpty()&&seen.size()<80&&all.size()<6000){
@@ -60,6 +53,28 @@ final class Index {
                 all.put(f.id,f);if(f.folder)queue.add(f);
             }
         }
+        return all;
+    }
+    void search(String key,java.util.function.Consumer<List<PublicDrive>> callback){
+        List<PublicDrive> roots=pins();
+        thread.execute(()->{
+            if(stop)return;
+            List<PublicDrive> rows=new ArrayList<>(library(roots).values()),hits=new ArrayList<>();
+            for(PublicDrive root:roots)if(root.title!=null)rows.add(root);
+            List<Smart> titles=Smart.batch(rows);
+            for(int i=0;i<rows.size()&&hits.size()<80;i++)if(titles.get(i).matches(key))hits.add(rows.get(i));
+            b.runOnUiThread(()->{if(!stop&&!b.isFinishing())callback.accept(hits);});
+        });
+    }
+    void list(boolean fresh){collect(-1,fresh);}
+    void collection(int mode){collect(mode,false);}
+    private volatile int generation;
+    private void collect(int mode,boolean fresh){
+        int seq=++generation;
+        List<PublicDrive> roots=pins();
+        thread.execute(()->{
+        if(stop||generation!=seq)return;
+        LinkedHashMap<String,PublicDrive> all=library(roots);
         Set<String> recent=b.getSharedPreferences("newfilms",0).getAll().keySet();
         Set<String> watched=new HashSet<>();
         for(History.Entry entry:History.read(b))if(entry.pos==0)watched.add(entry.link);

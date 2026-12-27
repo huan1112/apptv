@@ -18,7 +18,7 @@ final class HayShelf {
     final Dialog window;
     final LinearLayout[] rows=new LinearLayout[PATH.length];
     final TextView status,feature,detail;
-    final ImageView cover;
+    final ImageView cover,backdrop;
     Film selected;
     final LinearLayout body;
     final Runnable timer=()->refresh(false);
@@ -37,9 +37,12 @@ final class HayShelf {
         status.setPadding(dp(20),0,0,0);root.addView(status);
         ScrollView scroll=new ScrollView(b);body=column();scroll.addView(body);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        FrameLayout stage=new FrameLayout(b);
+        backdrop=new ImageView(b);backdrop.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        stage.addView(backdrop,-1,-1);
         LinearLayout spotlight=new LinearLayout(b);spotlight.setGravity(Gravity.CENTER_VERTICAL);
         spotlight.setBackground(new android.graphics.drawable.GradientDrawable(
-            android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,new int[]{0xff293446,Ui.INK}));
+            android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,new int[]{0xff10141c,0xec10141c,0x5510141c}));
         cover=new ImageView(b);cover.setScaleType(ImageView.ScaleType.CENTER_CROP);
         spotlight.addView(cover,new LinearLayout.LayoutParams(dp(86),dp(118)));
         LinearLayout info=column();info.setPadding(dp(18),0,dp(12),0);
@@ -52,7 +55,7 @@ final class HayShelf {
         action(actions,"Chọn tập",()->{if(selected!=null)hay.episodesFor(selected,hay::menu);else hay.search();});
         info.addView(actions);spotlight.addView(info,new LinearLayout.LayoutParams(0,-2,1));
         LinearLayout.LayoutParams hero=new LinearLayout.LayoutParams(-1,dp(118));
-        hero.setMargins(dp(18),dp(10),dp(18),0);body.addView(spotlight,hero);
+        hero.setMargins(dp(18),dp(10),dp(18),0);stage.addView(spotlight,-1,-1);body.addView(stage,hero);
         for(int i=0;i<PATH.length;i++){
             final int k=i;
             LinearLayout head=new LinearLayout(b);head.setPadding(dp(20),dp(9),dp(18),0);
@@ -70,7 +73,13 @@ final class HayShelf {
     void highlight(Film film){
         selected=film;feature.setText(film.name);
         detail.setText(track(film.lang)+(film.year>0?"   /   "+film.year:""));
-        Art.into(cover,film.pic.isEmpty()?null:film.pic,300);
+        backdrop.setImageDrawable(null);
+        Art.into(cover,film.pic.isEmpty()?null:film.pic,360,()->{
+            if(selected==film&&cover.getDrawable()!=null){
+                android.graphics.drawable.Drawable.ConstantState copy=cover.getDrawable().getConstantState();
+                if(copy!=null)backdrop.setImageDrawable(copy.newDrawable());
+            }
+        });
     }
     int dp(int i){return Ui.dp(b,i);}
     LinearLayout column(){LinearLayout v=new LinearLayout(b);v.setOrientation(LinearLayout.VERTICAL);return v;}

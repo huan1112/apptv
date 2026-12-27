@@ -72,6 +72,17 @@ final class HayFeed {
         }
         return Core.shelf(cards.toString());
     }
+    static Episode following(List<Episode> options,Episode current){
+        if(!current.part.matches("tap-[0-9]{1,6}"))return null;
+        int target=Integer.parseInt(current.part.substring(4))+1;
+        String server=current.href.substring(current.href.indexOf('?')<0?current.href.length():current.href.indexOf('?'));
+        for(Episode e:options){
+            if(e.id.equals(current.id)&&e.lang==current.lang&&e.part.matches("tap-[0-9]{1,6}")&&
+               Integer.parseInt(e.part.substring(4))==target&&
+               (server.isEmpty()?!e.href.contains("?"):e.href.endsWith(server)))return e;
+        }
+        return null;
+    }
     static Episode preferred(List<Episode> options,String previous){
         Episode first=null,opening=null;
         for(Episode e:options){

@@ -44,3 +44,18 @@ mod checks{
     #[test] fn remote(){assert_eq!([0,800,2000,4500].map(stride),[10,30,60,300]);}
     #[test] fn rank(){assert!(score(800,1080,0)>score(5000,1080,1));assert!(score(1000,2160,0)>score(1000,720,0));}
 }
+
+// Increase the forward window after remote seeking only with spare bandwidth.
+// The Android allocator independently enforces its per-device byte budget.
+pub fn ahead(base:i32,net:i64,rate:i64,seek:bool,mb:i32)->i32{
+    if !seek || mb<32 || rate<=0 || net<rate.saturating_mul(2){return base}
+    (base+if mb>=64{8}else{4}).min(30)
+}
+#[test]
+fn seek_window(){
+    assert_eq!(ahead(12,200,100,true,64),20);
+    assert_eq!(ahead(12,199,100,true,64),12);
+    assert_eq!(ahead(12,300,100,false,64),12);
+    assert_eq!(ahead(12,300,100,true,12),12);
+    assert_eq!(ahead(30,300,100,true,96),30);
+}

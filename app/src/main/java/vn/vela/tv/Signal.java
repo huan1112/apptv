@@ -8,6 +8,15 @@ final class Signal {
         if(transfer==C.COLOR_TRANSFER_SDR)return "SDR";
         return "Chưa rõ HDR";
     }
+    static String refusal(String response){
+        String s=response.toLowerCase(java.util.Locale.ROOT);
+        if(s.contains("downloadquotaexceeded")||s.contains("quota exceeded")||s.contains("too many users have viewed"))
+            return "Drive báo tệp tạm hết lượt tải. Thử lại sau.";
+        if(s.contains("cannotdownloadfile")||s.contains("filenotdownloadable")||s.contains("insufficientfilepermissions"))
+            return "Drive không cho phép tải bản gốc bằng tài khoản này.";
+        if(s.contains("ratelimitexceeded"))return "Drive giới hạn tốc độ yêu cầu. Hãy chờ rồi thử lại.";
+        return null;
+    }
     static String sound(String mime,int n){
         String type;
         switch(mime==null?"":mime){
@@ -16,10 +25,11 @@ final class Signal {
             case "audio/eac3-joc":type="Dolby Digital Plus / Atmos (JOC)";break;
             case "audio/true-hd":type="Dolby TrueHD";break;
             case "audio/vnd.dts":type="DTS";break;
+            case "audio/vnd.dts.uhd":case "audio/vnd.dts.uhd;profile=p2":type="DTS:X";break;
             case "audio/vnd.dts.hd":type="DTS-HD";break;
             case "audio/mp4a-latm":type="AAC";break;
             default:type=mime==null?"Âm thanh":mime;
         }
-        return type+(n>0?"  ·  "+n+" kênh":"");
+        return type+(n>0?"  ·  "+n+" kênh"+(n==6?" (thường là 5.1)":n==8?" (thường là 7.1)":""):"");
     }
 }

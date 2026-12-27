@@ -38,7 +38,7 @@ jobs:
       - run: rustup default stable
       - name: Version
         run: |
-          echo "VELA_NAME=1.6.${{ github.run_number }}" >> "$GITHUB_ENV"
+          echo "VELA_NAME=1.7.${{ github.run_number }}" >> "$GITHUB_ENV"
           echo "VELA_CODE=$((100 + ${{ github.run_number }}))" >> "$GITHUB_ENV"
       - name: Signing key
         if: env.KEY_DATA != ''

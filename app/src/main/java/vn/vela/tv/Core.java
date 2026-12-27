@@ -15,5 +15,6 @@ final class Core {
     static native String catalog(String titles);
     static native int stride(long held);
     static native int score(long ms,int height,int errors);
+    static native int ahead(int base,long network,long bitrate,boolean seek,int mb);
     static native int window(long network,long bitrate,boolean steady);
 }

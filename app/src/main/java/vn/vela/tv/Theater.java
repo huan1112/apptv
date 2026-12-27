@@ -29,10 +29,12 @@ final class Theater extends DefaultRenderersFactory {
             }
         });
     }
-    DefaultLoadControl load(int mb){
-        return new DefaultLoadControl(new DefaultAllocator(true,65536),steady?8000:5000,30000,steady?2800:700,steady?4500:2500,mb*1048576,false,mb>=64?6000:mb>=32?3000:0,false){
+    volatile long seekUntil;
+    DefaultLoadControl load(int mb,boolean sony){
+        return new DefaultLoadControl(new DefaultAllocator(true,65536),steady?8000:5000,30000,steady?2800:700,steady?4500:2500,mb*1048576,false,sony&&mb>=64?10000:mb>=64?6000:mb>=32?3000:0,sony&&mb>=64){
             @Override public boolean shouldContinueLoading(LoadControl.Parameters params){
-                if(params.bufferedDurationUs>=Core.window(network,media,steady)*1000000L)return false;
+                int base=Core.window(network,media,steady);
+                if(params.bufferedDurationUs>=Core.ahead(base,network,media,android.os.SystemClock.elapsedRealtime()<seekUntil,mb)*1000000L)return false;
                 return super.shouldContinueLoading(params);
             }
         };

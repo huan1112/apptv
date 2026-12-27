@@ -139,6 +139,7 @@ public final class Browser extends Activity {
         bar.addView(address,new LinearLayout.LayoutParams(0,dp(44),1));
         Button mic=button("Mic",this::dictate);mic.setContentDescription("Nhập giọng nói tiếng Việt");
         button("Tìm",()->navigate(false));
+        button("Phim + TV",()->new Discover(this).ask(address.getText().toString().contains("://")?"":address.getText().toString()));
         Vista.accent(button("▶  Phát",()->navigate(true)));
         shield=button("Chặn • Bật",()->{
             filter=!filter; shield.setText(filter?"Chặn • Bật":"Chặn • Tắt");
@@ -363,6 +364,7 @@ public final class Browser extends Activity {
         String link=History.safe(original);
         if(link!=null)next.putExtra("historyLink",link).putExtra("historyTitle",History.name(link,title));
         if(guest!=null)guest.attach(next,original);
+        if(hay!=null)hay.attach(next,original);
         if(link!=null&&link.equals(renewed)){next.putExtra("renewed",true);}
         renewed=null;
         startActivityForResult(next,7);
@@ -379,6 +381,7 @@ public final class Browser extends Activity {
         }
         if(code==7){playing=false;
             if(hay!=null&&HayFeed.saved(pending)!=null){
+                if(result==RESULT_FIRST_USER+1&&data!=null&&hay.advance(data.getStringExtra("next")))return;
                 hay.returning(result==RESULT_OK,pending);return;
             }
             if(result==RESULT_FIRST_USER+2&&data!=null&&pending!=null){

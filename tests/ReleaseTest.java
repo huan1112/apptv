@@ -3,6 +3,7 @@ import org.json.*;
 class ReleaseTest {
  public static void main(String[] args)throws Exception{
     String repo=Release.DEFAULT;
+    assert Release.rank("1.7.25")>Release.rank("1.6.24");
     assert repo.equals("huan1112/apptv");
     assert repo.equals(Release.repo("https://github.com/huan1112/apptv.git"));
     assert repo.equals(Release.repo("huan1112/apptv"));

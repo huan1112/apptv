@@ -33,6 +33,7 @@ public final class Cinema extends Activity {
         }).build();
     private DriveSource.Pool pool;
     private DriveMedia original;
+    private volatile String transfer="";
     private TvProfile profile;
     private void releaseReaders(){
         if(pool!=null){pool.dispose();pool=null;}
@@ -77,6 +78,7 @@ public final class Cinema extends Activity {
             body+="\nNguồn phát  ·  "+getIntent().getData().getHost()+"   ·   HLS";
             if(mediaHost!=null)body+="\nMáy chủ đoạn phim  ·  "+mediaHost;
         }
+        if(!transfer.isEmpty())body+="\n"+transfer;
         return body+"\n"+seek+"  ·  "+health+"\nTua gần nhất  "+(seekMs<0?"—":seekMs+" ms")+"   ·   Nối lại "+retries+" lần";
     }
     private volatile String mediaHost;
@@ -199,6 +201,7 @@ public final class Cinema extends Activity {
         if(next>=0 && player!=null && player.isCurrentMediaItemSeekable() && error==null){
             seekStart=android.os.SystemClock.elapsedRealtime();
             player.setSeekParameters(androidx.media3.exoplayer.SeekParameters.CLOSEST_SYNC);
+            theater.seekUntil=seekStart+12000;
             player.seekTo(next);
             player.setSeekParameters(androidx.media3.exoplayer.SeekParameters.DEFAULT);
         }
@@ -229,6 +232,13 @@ public final class Cinema extends Activity {
         for(Throwable t=failure;t!=null;t=t.getCause()){
             if(t instanceof androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException){
                 int code=((androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)t).responseCode;
+                if(code==403||code==429){
+                    byte[] data=((androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)t).responseBody;
+                    if(data!=null){
+                        String reason=Signal.refusal(new String(data,0,Math.min(65536,data.length),java.nio.charset.StandardCharsets.UTF_8));
+                        if(reason!=null)return reason+" (HTTP "+code+")";
+                    }
+                }
                 if(code==401)return "Cần đăng nhập lại bằng tài khoản có quyền truy cập (HTTP 401).";
                 if(code==403)return "Máy chủ từ chối tệp gốc (HTTP 403). Kiểm tra quyền tải và hạn mức của tệp.";
                 if(code==404)return "Không tìm thấy tệp hoặc tài khoản chưa có quyền xem (HTTP 404).";
@@ -268,7 +278,7 @@ public final class Cinema extends Activity {
         if(state!=null){position=state.getLong("pos");resume=state.getBoolean("resume",true);}
     }
     @Override public void onStart(){
-        super.onStart();
+        super.onStart();Art.playback(true);
         if(getIntent().getData()==null || !"https".equals(getIntent().getScheme())){finish();return;}
         ActivityManager am=getSystemService(ActivityManager.class);
         profile=new TvProfile(am);
@@ -278,7 +288,7 @@ public final class Cinema extends Activity {
         if(deadline!=0)handler.postDelayed(sleep,Math.max(0,deadline-android.os.SystemClock.elapsedRealtime()));
         handler.postDelayed(checkpoint,20000);
         theater=new Theater(this,steady);theater.style();
-        DefaultLoadControl load=theater.load(mb);
+        DefaultLoadControl load=theater.load(mb,profile.sony);
         androidx.media3.exoplayer.upstream.DefaultBandwidthMeter meter=new androidx.media3.exoplayer.upstream.DefaultBandwidthMeter.Builder(this).build();
         meter.addEventListener(handler,(elapsed,bytes,estimate)->{if(theater!=null&&bytes>0)theater.network=estimate;});
         OkHttpClient client=cloud()?Cloud.STREAM:HTTP;
@@ -306,7 +316,17 @@ public final class Cinema extends Activity {
                 return response;
             }).build();
         }
-        OkHttpDataSource.Factory source=new OkHttpDataSource.Factory(client).setUserAgent("VelaTV/1.6");
+        if(cloud()||original!=null){
+            transfer=cloud()?"Tài khoản · Tệp gốc":"Drive · Tệp gốc";
+            String kind=transfer;
+            client=client.newBuilder().addInterceptor(chain->{
+                Response response=chain.proceed(chain.request());
+                int status=response.code();
+                transfer=kind+"  ·  HTTP "+status+(status==206?"  ·  Đã nhận đoạn tệp":status==200?"  ·  Phản hồi toàn tệp":"");
+                return response;
+            }).build();
+        }
+        OkHttpDataSource.Factory source=new OkHttpDataSource.Factory(client).setUserAgent("VelaTV/1.7");
         String host=getIntent().getData().getHost();
         boolean drive=cloud() || "drive.usercontent.google.com".equalsIgnoreCase(host);
         DataSource.Factory transport=source;
@@ -449,6 +469,6 @@ public final class Cinema extends Activity {
             screen.setPlayer(null);player.release();player=null;releaseReaders();
         }
         HomeRow.sync(this);
-        screen.setKeepScreenOn(false);super.onStop();
+        screen.setKeepScreenOn(false);Art.playback(false);super.onStop();
     }
 }

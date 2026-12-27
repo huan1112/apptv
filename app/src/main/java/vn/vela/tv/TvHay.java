@@ -160,7 +160,7 @@ final class TvHay {
             Episode selected=instant?preferred(options,prior):null;
             post(n,()->{
                 if(selected==null)choose(film,options,up);
-                else play(film,selected,up,-1);
+                else series(film,options,selected,up);
             });
         });
     }
@@ -168,11 +168,29 @@ final class TvHay {
         String[] labels=new String[options.size()];
         for(int i=0;i<labels.length;i++)labels[i]=options.get(i).toString();
         show(new AlertDialog.Builder(b).setTitle(film.name).setItems(labels,(d,i)->
-            play(film,options.get(i),()->choose(film,options,up),-1))
+            series(film,options,options.get(i),()->choose(film,options,up)))
             .setNeutralButton("Trang phim",(d,i)->web(film.page(),up))
             .setNegativeButton("Quay lại",(d,i)->up.run()),up);
     }
+    private Episode upcoming;
+    private String playingPage;
+    private Runnable advanceAction;
+    private void series(Film film,List<Episode> options,Episode ep,Runnable up){
+        upcoming=following(options,ep);
+        playingPage=ep.href;
+        Episode next=upcoming;
+        advanceAction=next==null?null:()->series(film,options,next,up);
+        play(film,ep,up,-1);
+    }
+    void attach(android.content.Intent intent,String page){
+        if(upcoming!=null&&playingPage.equals(page))intent.putExtra("next",upcoming.href).putExtra("nextName",upcoming.title());
+    }
+    boolean advance(String page){
+        if(upcoming==null||!upcoming.href.equals(page)||advanceAction==null)return false;
+        advanceAction.run();return true;
+    }
     void open(Episode e,String title,long pos){
+        upcoming=null;advanceAction=null;
         if(e.href.equals(ODYSSEY)){
             play(new Film(e.id,"Sử Thi Odyssey",null,2026,1),new Episode(e.id,e.part,e.href,"Thuyết minh",1),this::menu,pos);
         }else play(new Film(e.id,title==null?e.id.replace('-',' '):title,null,0,0),e,this::menu,pos);

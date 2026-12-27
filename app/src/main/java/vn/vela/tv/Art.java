@@ -30,6 +30,18 @@ final class Art {
             }).build();
         return net;
     }
+    private static int players;
+    static synchronized void playback(boolean active){
+        players=Math.max(0,players+(active?1:-1));
+        if(active)memory.trimToSize(4<<20);
+        else if(players==0)Art.class.notifyAll();
+    }
+    private static synchronized boolean canLoad(){
+        while(players>0)try{Art.class.wait();}catch(InterruptedException ex){
+            Thread.currentThread().interrupt();return false;
+        }
+        return true;
+    }
     static void trim(){memory.evictAll();}
     /** Shows the picture when it is ready. `width` is the size on screen in pixels. The view is cleared first. */
     static void into(ImageView v,String url,int width){into(v,url,width,null);}
@@ -40,7 +52,7 @@ final class Art {
         if(hit!=null||missing.contains(url))return;
         Context c=v.getContext().getApplicationContext();
         pool.execute(()->{
-            if(!url.equals(v.getTag()))return;
+            if(!canLoad()||!url.equals(v.getTag()))return;
             Bitmap b=memory.get(url);if(b==null)b=load(c,url,width);
             if(b==null)return;
             memory.put(url,b);Bitmap ready=b;
@@ -93,7 +105,7 @@ final class Art {
         if(saved!=null){into(v,saved,480);return;}
         if(missing.contains(mark))return;
         folders.execute(()->{
-            if(!mark.equals(v.getTag()))return;
+            if(!canLoad()||!mark.equals(v.getTag()))return;
             PublicDrive film=null;
             try{film=first(f,index);}catch(Exception offline){return;}
             if(film==null){missing.add(mark);return;}
