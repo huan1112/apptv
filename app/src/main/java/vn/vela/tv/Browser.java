@@ -167,7 +167,7 @@ public final class Browser extends Activity {
         TextView w=heading(body,"Tiếp tục xem");watch=new Watch(this);watch.label=w;body.addView(watch,new LinearLayout.LayoutParams(-1,-2));
         TextView a=heading(body,"Truyền hình và yêu thích");lounge=new Lounge(this);lounge.label=a;body.addView(lounge,new LinearLayout.LayoutParams(-1,-2));
         Studio.shortcuts(this,body);
-        heading(body,"Phim thuyết minh  ·  TVHay, iQIYI và YouTube");body.addView(new Dubbed(this),new LinearLayout.LayoutParams(-1,-2));
+        heading(body,"Phim Thuyết Minh");body.addView(new Dubbed(this),new LinearLayout.LayoutParams(-1,-2));
         TextView b=heading(body,"Thư mục phim");shelf=new Shelf(this);shelf.label=b;body.addView(shelf,new LinearLayout.LayoutParams(-1,-2));
         bar=saved;
         pointer=new Pointer(this);root.addView(pointer,new FrameLayout.LayoutParams(-1,-1));

@@ -23,7 +23,15 @@ final class Vista extends LinearLayout {
         title=line("",26,Ui.TEXT);title.setTypeface(Ui.MEDIUM);title.setPadding(0,dp(2),0,dp(2));
         desc=line("",14,Ui.MUTED);
         recent=new Button(b);recent.setTextSize(14);
-        accent(recent);LayoutParams p=new LayoutParams(-2,dp(40));p.topMargin=dp(10);addView(recent,p);
+        LinearLayout actions=new LinearLayout(b);
+        Ui.open(actions);
+        LayoutParams p=new LayoutParams(-1,dp(40));p.topMargin=dp(10);addView(actions,p);
+        accent(recent);actions.addView(recent,new LayoutParams(-2,-1));
+        Button dubbed=new Button(b);dubbed.setText("Phim Thuyết Minh");dubbed.setTextSize(14);
+        Ui.card(dubbed,Ui.RAISED,Ui.GOLD);
+        dubbed.setOnClickListener(v->b.hay().menu());
+        LayoutParams film=new LayoutParams(-2,-1);film.leftMargin=dp(12);
+        actions.addView(dubbed,film);
     }
     TextView line(String text,int size,int color){
         TextView t=new TextView(owner);t.setText(text);t.setTextSize(size);t.setTextColor(color);
