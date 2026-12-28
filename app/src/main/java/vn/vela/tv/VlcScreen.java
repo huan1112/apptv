@@ -37,6 +37,8 @@ public final class VlcScreen extends Activity {
     }
     private void fail(){
         if(failed||isFinishing())return;failed=true;
+        String title=getIntent().getStringExtra("historyTitle");
+        ErrorLog.add(this,"VLC",(title==null?"":title+": ")+"VLC chưa phát được tệp  "+getIntent().getData());
         new AlertDialog.Builder(this).setTitle("VLC chưa phát được tệp")
             .setMessage("Kiểm tra định dạng, quyền truy cập, phiên đăng nhập và hỗ trợ đọc từng phần của máy chủ.")
             .setPositiveButton("Quay lại",(d,i)->finish()).setOnCancelListener(d->finish()).show();

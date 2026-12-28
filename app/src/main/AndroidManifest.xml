@@ -8,7 +8,7 @@
  <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
  <uses-feature android:name="android.software.leanback" android:required="false"/>
  <queries><package android:name="com.google.android.gms"/></queries>
- <application android:label="Vela TV" android:allowBackup="false" android:usesCleartextTraffic="false"
+ <application android:name=".App" android:label="Vela TV" android:allowBackup="false" android:usesCleartextTraffic="false"
   android:theme="@style/Vela" android:hardwareAccelerated="true" android:largeHeap="true"
   android:icon="@drawable/mark" android:banner="@drawable/banner">
   <meta-data android:name="com.google.android.gms.version" android:value="@integer/google_play_services_version"/>

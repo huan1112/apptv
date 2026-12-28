@@ -18,5 +18,7 @@ public class AllTest{
  @Test public void accountFilms()throws Exception{CloudRefTest.main(NONE);}
  @Test public void cursor()throws Exception{SteerTest.main(NONE);}
  @Test public void driveConfirmation()throws Exception{DriveLinkTest.main(NONE);}
+ @Test public void backup()throws Exception{BackupTest.main(NONE);}
+ @Test public void errorLog()throws Exception{ErrorLogTest.main(NONE);}
  @Test public void homeRow()throws Exception{HomeRowTest.main(NONE);}
 }

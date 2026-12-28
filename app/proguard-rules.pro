@@ -6,3 +6,6 @@
 -dontwarn org.conscrypt.**
 -dontwarn org.bouncycastle.**
 -dontwarn org.openjsse.**
+# Readable names in the crash lines of the "Báo lỗi" screen.
+-keepattributes SourceFile,LineNumberTable
+-keepnames class vn.vela.tv.**

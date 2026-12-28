@@ -172,6 +172,7 @@ final class Guest {
     private void drivePlayer(PublicDrive item,String why){
         long pos=requested;
         cancel();requested=-1;
+        ErrorLog.add(owner,"Drive",item.title+": "+why);
         boolean strict=Quick.settings(owner).getBoolean("strict",false);
         show(new AlertDialog.Builder(owner).setTitle("Chưa mở được tệp gốc")
             .setMessage(why+"\n\nTài khoản Google cần có quyền tải. Nếu Drive giới hạn cả tệp, đăng nhập cũng có thể không phát được.")
@@ -218,6 +219,7 @@ final class Guest {
     private void up(){cancel();if(!parents.isEmpty())parents.pop().run();}
     void returnToFolder(){if(!parents.isEmpty())up();}
     private void unavailable(PublicDrive item,String message){
+        ErrorLog.add(owner,"Drive",item.title+": "+message);
         show(new AlertDialog.Builder(owner).setTitle(item.title).setMessage(message+"\nVela TV "+version(owner))
             .setPositiveButton(item.folder?"Mở trang gốc":"Trình phát Drive",(d,i)->{if(item.folder)owner.browse(item.page());else owner.preview(item);})
             .setNeutralButton("Thử lại",(d,i)->load(item)).setNegativeButton("Đóng",(d,i)->up()));

@@ -8,39 +8,12 @@ import okhttp3.*;
 import org.json.*;
 
 final class Studio {
-    static void shortcuts(Browser b,LinearLayout body){
-        HorizontalScrollView strip=new HorizontalScrollView(b);
-        strip.setHorizontalScrollBarEnabled(false);
-        LinearLayout row=new LinearLayout(b);strip.addView(row);body.addView(strip);
-        Ui.open(strip,row);
-        row.setPadding(Ui.dp(b,18),Ui.dp(b,8),0,Ui.dp(b,6));
-        String[] labels={"✦  Mới phát hiện","4K / UHD","HDR","Remux","✓  Đã xem","NAS","Cài đặt"};
-        for(int i=0;i<labels.length;i++){
-            int at=i;
-            Button v=new Button(b);Ui.card(v,Ui.PANEL,i==1?Ui.GOLD:Ui.TEXT);
-            v.setText(labels[i]);v.setTextSize(15);v.setAllCaps(false);
-            v.setOnClickListener(x->{if(at<5)b.index.collection(at);else if(at==5)nas(b);else menu(b);});
-            LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,Ui.dp(b,48));p.rightMargin=Ui.dp(b,8);row.addView(v,p);
-        }
-    }
     static String token="";
-    static void menu(Browser b){
-        SharedPreferences p=Quick.settings(b);
-        String[] keys={"strict","discover","startTV","group","reclaim","choose"};
-        String[] labels={"Chỉ bản gốc Drive","Tìm phim mới khi mở app (6 giờ)","Mở kênh gần nhất khi vào app","Gộp các bản phim cùng tên","Đóng trang web khi mở phim Drive","Hỏi xem tiếp hoặc từ đầu","Quét kho phim ngay","Tệp NAS · SMB / WebDAV","TMDB · Khóa đọc trong phiên","Cập nhật danh sách TV"};
-        for(int i=0;i<keys.length;i++)labels[i]=(p.getBoolean(keys[i],i==3||i==5)?"✓  ":"○  ")+labels[i];
-        new AlertDialog.Builder(b).setTitle("Vela 1.6  ·  "+(BuildConfig.LITE?"Lite":"Đầy đủ"))
-            .setItems(labels,(d,i)->{
-                if(i<keys.length){p.edit().putBoolean(keys[i],!p.getBoolean(keys[i],i==3||i==5)).apply();menu(b);}
-                else if(i==6)b.index.scan(true);
-                else if(i==7)nas(b);
-                else if(i==8){
-                    EditText input=new EditText(b);input.setSingleLine();input.setInputType(129);
-                    new AlertDialog.Builder(b).setTitle("TMDB · API Read Access Token").setView(input)
-                    .setMessage("Tên phim chỉ được gửi tới TMDB khi chọn tra cứu. Để trống để xóa khóa. This product uses the TMDB API but is not endorsed or certified by TMDB.")
-                    .setPositiveButton("Lưu",(x,j)->token=input.getText().toString().trim()).setNegativeButton("Hủy",null).show();
-                }else b.startActivity(new Intent(b,LiveTV.class).putExtra("refreshFree",true));
-            }).show();
+    static void tmdbKey(Browser b){
+        EditText input=new EditText(b);input.setSingleLine();input.setInputType(129);
+        new AlertDialog.Builder(b).setTitle("TMDB · API Read Access Token").setView(input)
+            .setMessage("Tên phim chỉ được gửi tới TMDB khi chọn tra cứu. Để trống để xóa khóa. This product uses the TMDB API but is not endorsed or certified by TMDB.")
+            .setPositiveButton("Lưu",(x,j)->token=input.getText().toString().trim()).setNegativeButton("Hủy",null).show();
     }
     static void nas(Browser b){
         EditText input=new EditText(b);input.setSingleLine();

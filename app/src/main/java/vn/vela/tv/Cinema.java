@@ -183,6 +183,7 @@ public final class Cinema extends Activity {
         return false;
     }
     private boolean cloud(){return getIntent().getBooleanExtra("cloud",false);}
+    private String name(){String t=getIntent().getStringExtra("historyTitle");return t==null?"":t+": ";}
     private void fallback(){
         if(switching || player==null || isFinishing())return;
         if(BuildConfig.LITE){
@@ -380,6 +381,8 @@ public final class Cinema extends Activity {
             @Override public void onPlayerError(PlaybackException e){
                 if(isFinishing() || error!=null || switching)return;
                 clearSeek();
+                Throwable root=e;while(root.getCause()!=null)root=root.getCause();
+                ErrorLog.add(Cinema.this,"Phim",name()+explain(e)+"  ["+e.errorCode+" · "+root.getClass().getSimpleName()+"]  "+getIntent().getData());
                 if(e.errorCode>=3000 && e.errorCode<6000){offerVlc();return;}
                 long mark=firstFrame==0?position:player.getCurrentPosition();
                 if(!cloud()&&drive&&getIntent().hasExtra("historyLink")&&firstFrame>0&&!explain(e).contains("429")&&!explain(e).contains("hết lượt tải")&&!getIntent().getBooleanExtra("renewed",false)&&expired(e)){
@@ -395,7 +398,7 @@ public final class Cinema extends Activity {
                 }
                 if((e.errorCode==2001||e.errorCode==2002)&&retries<6&&!explain(e).contains("không trả về")&&!explain(e).contains("hết lượt tải")){
                     int wait=Math.min(8000,900<<retries++);boolean playing=player.getPlayWhenReady();
-                    Quick.say(Cinema.this,"Đang nối lại  ·  "+retries+"/3  ·  "+Quick.clock(mark));
+                    Quick.say(Cinema.this,"Đang nối lại  ·  "+retries+"/6  ·  "+Quick.clock(mark));
                     handler.postDelayed(()->{if(player!=null&&!isFinishing()&&!switching){
                         player.seekTo(mark);player.prepare();player.setPlayWhenReady(playing);
                     }},wait);return;

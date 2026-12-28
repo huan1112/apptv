@@ -22,6 +22,9 @@ public final class Updates {
     private Release pending;
     /** Found while another screen was open, shown on return. */
     private Release offer;
+    /** Found by the quiet check, waiting behind the button on the home screen. */
+    private Release newest;
+    private static final long PEEK=6*60*60*1000L;
     private static final OkHttpClient NET=Guest.HTTP.newBuilder().callTimeout(5,TimeUnit.MINUTES).build();
     Updates(Browser b){a=b;prefs=b.getSharedPreferences("updates",0);}
     private String repo(){return prefs.getString("repo",Release.DEFAULT);}
@@ -50,8 +53,15 @@ public final class Updates {
             return;
         }
         if(offer!=null&&!busy){Release r=offer;offer=null;ask(r,repo());return;}
-        // Only the explicit menu action checks GitHub.
     }
+    /** Look for a new version at most every six hours, saying nothing when there is none. */
+    void peek(){
+        if(newest!=null){a.newVersion(newest.version);return;}
+        long now=System.currentTimeMillis(),age=now-prefs.getLong("peek",0);
+        if(repo().isEmpty()||busy||(age>=0&&age<PEEK))return;
+        check(true);
+    }
+    void offerNewest(){if(newest!=null&&!busy)ask(newest,repo());}
     void destroy(){stopped=true;if(call!=null)call.cancel();}
     private Response request(String url)throws IOException{
         Call c=NET.newCall(new Request.Builder().url(url).header("User-Agent","VelaTV/"+version()).build());
@@ -80,8 +90,10 @@ public final class Updates {
             Release r=found;String msg=message;boolean done=answered;
             a.runOnUiThread(()->{
                 busy=false;if(stopped||a.isFinishing()||!repo().equals(source))return;
-                if(done)prefs.edit().putLong("last",System.currentTimeMillis()).apply();
-                if(r==null){if(!quiet)say(msg);return;}
+                if(done)prefs.edit().putLong("last",System.currentTimeMillis()).putLong("peek",System.currentTimeMillis()).apply();
+                if(r==null){if(!quiet){say(msg);if(!done)ErrorLog.add(a,"Cập nhật",msg);}return;}
+                newest=r;a.newVersion(r.version);
+                if(quiet)return;
                 if(foreground)ask(r,source);else offer=r;
             });
         },"VelaRelease").start();

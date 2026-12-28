@@ -47,7 +47,7 @@ final class TvHay {
             .setNegativeButton("Quay lại",(d,i)->{cancel();up.run();}),()->{cancel();up.run();});
         int n=generation;
         worker.submit(()->{
-            try{work.run(n);}catch(Exception e){post(n,()->show(new AlertDialog.Builder(b)
+            try{work.run(n);}catch(Exception e){ErrorLog.add(b,"Kho phim",title+"  "+e.getClass().getSimpleName()+"  "+page);post(n,()->show(new AlertDialog.Builder(b)
                 .setTitle("Chưa tải được danh sách phim").setMessage("Kiểm tra kết nối hoặc mở trực tiếp trang phim.")
                 .setPositiveButton("Mở trang",(d,i)->web(page,up))
                 .setNeutralButton("Thử lại",(d,i)->fetch(title,page,up,work))
@@ -257,6 +257,7 @@ final class TvHay {
         if(!alive(n))return;
         Runnable failed=()->{
             if(!alive(n))return;
+            ErrorLog.add(b,"Kho phim",title+": chưa tìm thấy luồng video");
             show(new AlertDialog.Builder(b).setTitle("Chưa tìm thấy luồng video")
                 .setMessage(title+"\nChọn máy chủ khác hoặc thử lại sau.")
                 .setPositiveButton("Chọn nguồn",(d,i)->episodesFor(film,up))

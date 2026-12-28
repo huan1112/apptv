@@ -1,0 +1,164 @@
+#!/usr/bin/env python3
+"""Walks through the main screens on the emulator. Any crash or missing screen stops the release."""
+import os, re, subprocess, sys, time
+import xml.etree.ElementTree as ET
+
+PKG = 'vn.vela.tv'
+SAMPLE = 'https://storage.googleapis.com/exoplayer-test-media-0/BigBuckBunny_320x180.mp4'
+count = 0
+os.makedirs('smoke-shots', exist_ok=True)
+
+
+def adb(*args):
+    return subprocess.run(['adb', *args], capture_output=True, timeout=180).stdout
+
+
+def shot(name):
+    global count
+    count += 1
+    with open(f'smoke-shots/{count:02d}-{name}.png', 'wb') as f:
+        f.write(adb('exec-out', 'screencap', '-p'))
+
+
+def nodes():
+    for _ in range(4):
+        adb('shell', 'rm', '-f', '/sdcard/ui.xml')
+        adb('shell', 'uiautomator', 'dump', '/sdcard/ui.xml')
+        data = adb('exec-out', 'cat', '/sdcard/ui.xml')
+        try:
+            return list(ET.fromstring(data).iter('node'))
+        except ET.ParseError:
+            time.sleep(3)
+    return []
+
+
+def find(text):
+    found = nodes()
+    for exact in (True, False):
+        for n in found:
+            label = n.get('text', '')
+            if (label == text) if exact else (text in label):
+                x1, y1, x2, y2 = map(int, re.findall(r'\d+', n.get('bounds')))
+                return (x1 + x2) // 2, (y1 + y2) // 2
+    return None
+
+
+def healthy(step):
+    log = adb('logcat', '-d', '-b', 'crash').decode('utf-8', 'replace')
+    if PKG in log:
+        print(log[-6000:])
+        shot('crash')
+        sys.exit(f'CRASH after: {step}')
+
+
+def expect(text, step, wait=20):
+    end = time.time() + wait
+    while time.time() < end:
+        healthy(step)
+        if find(text):
+            return
+        time.sleep(2)
+    shot('missing')
+    print('On screen:', [n.get('text') for n in nodes() if n.get('text')][:60])
+    sys.exit(f'MISSING "{text}" after: {step}')
+
+
+def tap(text, step):
+    at = find(text)
+    if not at:
+        expect(text, step, 6)
+        at = find(text)
+    adb('shell', 'input', 'tap', str(at[0]), str(at[1]))
+    time.sleep(3)
+    healthy(step)
+
+
+def back(times=1):
+    for _ in range(times):
+        adb('shell', 'input', 'keyevent', '4')
+        time.sleep(2)
+
+
+def launch():
+    adb('shell', 'am', 'start', '-W', '-n', f'{PKG}/.Browser')
+    time.sleep(8)
+    healthy('launch')
+
+
+def home(step):
+    """Every step starts from a freshly shown home screen, so one odd Back cannot spoil the rest."""
+    adb('shell', 'am', 'force-stop', PKG)
+    launch()
+    expect('Cài đặt', step)
+
+
+adb('install', '-r', sys.argv[1])
+adb('logcat', '-b', 'all', '-c')
+launch()
+expect('Cài đặt', 'first launch', 60)
+expect('Truyền hình', 'first launch')
+time.sleep(8)
+shot('trang-chu')
+
+tap('Cài đặt', 'settings')
+expect('Phát video', 'settings')
+shot('cai-dat')
+tap('Phát video', 'playback settings')
+expect('Mở nhanh', 'playback settings')
+shot('cai-dat-phat-video')
+back(2)
+
+home('films')
+tap('Kho phim', 'films')
+expect('Thư mục Drive', 'films')
+shot('kho-phim')
+
+home('backup')
+tap('Cài đặt', 'backup')
+tap('Điện thoại và sao lưu', 'backup')
+tap('Sao lưu và khôi phục', 'backup')
+expect('Sao lưu', 'backup')
+shot('sao-luu-qr')
+
+home('error screen')
+tap('☰', 'menu')
+expect('Báo lỗi', 'menu')
+shot('menu')
+tap('Báo lỗi', 'error screen')
+expect('Báo lỗi', 'error screen')
+shot('bao-loi-trong')
+
+home('account')
+tap('Tài khoản', 'account')
+time.sleep(5)
+healthy('account')
+shot('tai-khoan')
+
+home('live tv')
+tap('Truyền hình', 'live tv')
+time.sleep(20)
+healthy('live tv')
+shot('truyen-hinh')
+
+# Playback needs the outside network, so only a crash fails here; the pictures show what happened.
+home('playback')
+box = find('hoặc nhập địa chỉ web')
+if box:
+    adb('shell', 'input', 'tap', str(box[0]), str(box[1]))
+    time.sleep(3)
+    adb('shell', 'input', 'text', SAMPLE)
+    time.sleep(2)
+    back()
+    tap('▶  Phát', 'playback')
+    time.sleep(25)
+    healthy('playback')
+    shot('phat-video')
+else:
+    print('WARNING: address bar not found, playback not tried')
+
+home('error screen after playback')
+tap('☰', 'menu')
+tap('Báo lỗi', 'error screen after playback')
+shot('bao-loi-sau-phat')
+
+print(f'PASS smoke: {count} screens, no crash')

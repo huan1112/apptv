@@ -235,6 +235,7 @@ public final class LiveTV extends Activity {
         // Stay on the channel so the remote can move on without going back to the guide.
         boolean net=online();
         if(net&&!recovery.proven&&n>=Channels.names.length)book.mark(n,true);
+        ErrorLog.add(this,"Truyền hình",book.label(n)+(net?": không phát được":": TV đang mất mạng"));
         badge(book.label(n)+(net?"  ·  Kênh này hiện không phát được  ·  ▲▼ đổi kênh  ·  OK tùy chọn":"  ·  TV đang mất mạng  ·  OK để thử lại"),0);
     }
     /** A channel is only blamed when the TV itself is online. */

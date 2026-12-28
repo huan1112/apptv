@@ -1,6 +1,8 @@
 plugins { id 'com.android.application' version '8.9.2' }
 def env = { String k -> def v = System.getenv(k); v ? v : null }
 def store = env('VELA_KEYSTORE')
+// Set only for the emulator check: one x86 build of the same release.
+def smoke = env('VELA_SMOKE')
 android {
     namespace 'vn.vela.tv'
     compileSdk 35
@@ -13,6 +15,7 @@ android {
         // CI passes a growing number so every release can update the previous one.
         versionCode((env('VELA_CODE') ?: '119') as int)
         versionName env('VELA_NAME') ?: '1.7'
+        if (smoke) ndk { abiFilters smoke }
     }
     signingConfigs {
         release {
@@ -34,7 +37,7 @@ android {
     }
     splits {
         abi {
-            enable true
+            enable !smoke
             reset()
             include 'armeabi-v7a', 'arm64-v8a'
             universalApk true
@@ -42,7 +45,7 @@ android {
     }
     packaging {
         resources { excludes += ['META-INF/*.version', 'META-INF/**/LICENSE*', 'kotlin/**', '**/*.kotlin_builtins', 'DebugProbesKt.bin'] }
-        jniLibs { excludes += ['lib/x86/**', 'lib/x86_64/**'] }
+        if (!smoke) { jniLibs { excludes += ['lib/x86/**', 'lib/x86_64/**'] } }
         if (env('VELA_LITE') == '1') { jniLibs.excludes += ['**/libvlc*.so','**/libc++_shared.so'] }
     }
     lint { checkReleaseBuilds false }

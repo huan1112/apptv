@@ -27,7 +27,7 @@ public final class Browser extends Activity {
     private WebView web;
     private EditText address;
     private LinearLayout bar,stack,quick;
-    private Button mode;
+    private Button newer;
     private FrameLayout root;
     private Vista hint;
     private ScrollView home;
@@ -58,41 +58,45 @@ public final class Browser extends Activity {
     private static final String[] QUERIES={"https://www.google.com/search?q=","https://www.bing.com/search?q=","https://duckduckgo.com/?q="};
     private int engine;
     private void options(){
-        String[] names={"Cập nhật","Lịch sử duyệt web","Tìm bằng "+ENGINES[engine]+"  •  Đổi công cụ","Tìm trong trang","Tải lại","Trang tiếp theo","Trang chủ","Xóa dữ liệu duyệt web","★  Ghim hoặc mở liên kết","Chế độ phát video","Lịch sử xem","Kho cập nhật GitHub","Hướng dẫn","Cài đặt phim, TV và NAS"};
-        new AlertDialog.Builder(this).setTitle("Trình duyệt").setItems(names,(d,choice)->{
-            if(choice==0){updates.check();return;}
-            if(choice==1){WebVisits.show(this);return;}
-            int i=choice-2;
-            if(i==0)new AlertDialog.Builder(this).setTitle("Công cụ tìm kiếm").setSingleChoiceItems(ENGINES,engine,(x,j)->{
-                engine=j;getPreferences(0).edit().putInt("engine",j).apply();x.dismiss();updateHint();address.requestFocus();
-            }).show();
-            if(i>=1 && i<=3 && web==null){toast("Hãy mở trang web trước");return;}
-            if(i==1){
-                EditText input=new EditText(this);input.setHint("Nội dung trên trang");input.setSingleLine();
-                new AlertDialog.Builder(this).setTitle("Tìm trong trang").setView(input).setPositiveButton("Tìm",(a,b)->{
-                    web.findAllAsync(input.getText().toString());
-                    AlertDialog nav=new AlertDialog.Builder(this).setTitle("Đang tìm…").setPositiveButton("Sau",null).setNegativeButton("Trước",null).setNeutralButton("Đóng",null).create();
-                    web.setFindListener((n,total,done)->{if(done)nav.setTitle(total==0?"Không tìm thấy":(n+1)+" / "+total);});
-                    nav.setOnDismissListener(x->{web.clearMatches();web.setFindListener(null);});nav.show();
-                    nav.getButton(-1).setOnClickListener(v->web.findNext(true));
-                    nav.getButton(-2).setOnClickListener(v->web.findNext(false));
-                }).show();
-            }
-            if(i==2)web.reload();
-            if(i==3 && web.canGoForward()){web.requestFocus();web.goForward();}
-            if(i==4)home();
-            if(i==8)History.show(this);
-            if(i==9)updates.configure();
-            if(i==10)help();
-            if(i==11)Studio.menu(this);
-
-            if(i==6)Quick.pins(this,address.getText().toString());
-            if(i==7)Quick.options(this,()->{mode.setText(Quick.mode(this));hint.refresh();});
-            if(i==5)new AlertDialog.Builder(this).setTitle("Xóa cookie, lịch sử và bộ nhớ web?").setPositiveButton("Xóa",(x,y)->{
-                WebVisits.clear(this);ensureWeb();web.clearCache(true);home();WebStorage.getInstance().deleteAllData();CookieManager.getInstance().removeAllCookies(null);
-            }).setNegativeButton("Hủy",null).show();
+        boolean page=web!=null&&web.getVisibility()==View.VISIBLE;
+        java.util.LinkedHashMap<String,Runnable> items=new java.util.LinkedHashMap<>();
+        if(page){
+            items.put("Trang chủ",this::home);
+            items.put("Tải lại",()->web.reload());
+            items.put("Trang tiếp theo",()->{if(web.canGoForward()){web.requestFocus();web.goForward();}});
+            items.put("Tìm trong trang",this::findInPage);
+            items.put("★  Ghim hoặc mở liên kết",()->Quick.pins(this,address.getText().toString()));
+            items.put("Lịch sử duyệt web",()->WebVisits.show(this));
+        }
+        items.put("Cập nhật",()->updates.check());
+        items.put("Cài đặt",()->Menus.settings(this));
+        items.put("Báo lỗi",()->Menus.errors(this));
+        items.put("Hướng dẫn",this::help);
+        String[] names=items.keySet().toArray(new String[0]);
+        new AlertDialog.Builder(this).setTitle(page?"Trang web":"Menu").setItems(names,(d,i)->items.get(names[i]).run()).show();
+    }
+    private void findInPage(){
+        if(web==null)return;
+        EditText input=new EditText(this);input.setHint("Nội dung trên trang");input.setSingleLine();
+        new AlertDialog.Builder(this).setTitle("Tìm trong trang").setView(input).setPositiveButton("Tìm",(a,b)->{
+            web.findAllAsync(input.getText().toString());
+            AlertDialog nav=new AlertDialog.Builder(this).setTitle("Đang tìm…").setPositiveButton("Sau",null).setNegativeButton("Trước",null).setNeutralButton("Đóng",null).create();
+            web.setFindListener((n,total,done)->{if(done)nav.setTitle(total==0?"Không tìm thấy":(n+1)+" / "+total);});
+            nav.setOnDismissListener(x->{web.clearMatches();web.setFindListener(null);});nav.show();
+            nav.getButton(-1).setOnClickListener(v->web.findNext(true));
+            nav.getButton(-2).setOnClickListener(v->web.findNext(false));
         }).show();
     }
+    String engineName(){return ENGINES[engine];}
+    void chooseEngine(){
+        new AlertDialog.Builder(this).setTitle("Công cụ tìm kiếm").setSingleChoiceItems(ENGINES,engine,(x,j)->{
+            engine=j;getPreferences(0).edit().putInt("engine",j).apply();x.dismiss();updateHint();address.requestFocus();
+        }).show();
+    }
+    void clearWebData(){
+        WebVisits.clear(this);ensureWeb();web.clearCache(true);home();WebStorage.getInstance().deleteAllData();CookieManager.getInstance().removeAllCookies(null);
+    }
+    void configureUpdates(){updates.configure();}
     private void updateHint(){address.setHint("Tìm trên "+ENGINES[engine]+" hoặc nhập địa chỉ web");}
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     void style(TextView v){
@@ -149,6 +153,8 @@ public final class Browser extends Activity {
         shield.setVisibility(View.GONE);
         mouse=button(Pointer.wanted(this)?"Chuột • Bật":"Chuột • Tắt",this::toggleMouse);
         mouse.setVisibility(View.GONE);
+        newer=button("",()->updates.offerNewest());
+        Vista.accent(newer);newer.setVisibility(View.GONE);
         button("☰",this::options);
         TextClock clock=new TextClock(this);clock.setFormat24Hour("HH:mm");clock.setFormat12Hour("HH:mm");clock.setTextSize(17);
         clock.setTextColor(Ui.TEXT);clock.setTypeface(Ui.LIGHT);clock.setPadding(dp(16),0,dp(2),0);bar.addView(clock);
@@ -161,18 +167,16 @@ public final class Browser extends Activity {
         quick=new LinearLayout(this);quick.setPadding(dp(18),dp(4),dp(18),dp(4));Ui.open(quick);body.addView(quick,new LinearLayout.LayoutParams(-1,-2));
         LinearLayout saved=bar;bar=quick;
         nav("Truyền hình",R.drawable.ic_tv,()->startActivity(new Intent(this,LiveTV.class)));
-        nav("Kho phim",R.drawable.ic_film,()->index.list(false));
+        nav("Kho phim",R.drawable.ic_film,()->Menus.films(this));
         nav("Tài khoản",R.drawable.ic_cloud,()->startActivity(new Intent(this,Cloud.class)));
         nav("Lịch sử",R.drawable.ic_clock,()->WebVisits.menu(this));
         nav("Đã ghim",R.drawable.ic_star,()->Quick.pins(this,address.getText().toString()));
-        nav("Điện thoại",R.drawable.ic_phone,()->Bridge.menu(this));
-        mode=nav(Quick.mode(this),R.drawable.ic_speed,()->Quick.options(this,()->{mode.setText(Quick.mode(this));hint.refresh();}));
+        nav("Cài đặt",R.drawable.ic_settings,()->Menus.settings(this));
         TextView newLabel=heading(body,"Phim Thuyết Minh  ·  Mới cập nhật");
         newLabel.setTextSize(17);newLabel.setTextColor(Ui.TEXT);
         latest=new NewDubbed(this,newLabel);body.addView(latest,new LinearLayout.LayoutParams(-1,-2));
         TextView w=heading(body,"Tiếp tục xem");watch=new Watch(this);watch.label=w;body.addView(watch,new LinearLayout.LayoutParams(-1,-2));
         TextView a=heading(body,"Truyền hình và yêu thích");lounge=new Lounge(this);lounge.label=a;body.addView(lounge,new LinearLayout.LayoutParams(-1,-2));
-        Studio.shortcuts(this,body);
         heading(body,"Kênh phim thuyết minh");body.addView(new Dubbed(this),new LinearLayout.LayoutParams(-1,-2));
         TextView b=heading(body,"Thư mục phim");shelf=new Shelf(this);shelf.label=b;body.addView(shelf,new LinearLayout.LayoutParams(-1,-2));
         bar=saved;
@@ -207,6 +211,8 @@ public final class Browser extends Activity {
              .setMessage("Chọn Mic để nói tiếng Việt. Chọn Tìm để mở kết quả web. Trong thư mục, Mic lọc tên phim.\n\nKhi ẩn thanh điều khiển, OK phát hoặc tạm dừng, ← → tua 10 giây, ↑ thông tin, ↓ tùy chọn. Menu mở tùy chọn phát.\n\nTrên trang web, phím mũi tên di chuyển con trỏ, OK để bấm, đẩy con trỏ lên quá đầu trang để về thanh địa chỉ. Nhấn Back để ẩn điều khiển trước khi thoát.")
              .setPositiveButton("Đã hiểu",null).show();
     }
+    /** A quiet button beside the menu, never a dialog over what is on screen. */
+    void newVersion(String version){newer.setText("⬆  Bản "+version);newer.setVisibility(View.VISIBLE);}
     void updateHome(){HomeRow.sync(this);hint.refresh();if(shelf.visible){lounge.refresh();watch.refresh();}}
     void driveOriginal(){
         EditText box=new EditText(this);box.setSingleLine();box.setHint("Dán liên kết tệp Google Drive");
@@ -485,6 +491,6 @@ public final class Browser extends Activity {
         if(level>=TRIM_MEMORY_RUNNING_LOW){hosts.clear();Art.trim();if(web!=null)web.clearCache(false);}
     }
     @Override protected void onPause(){latest.stop();Remote.leave(this);Updates.foreground=false;if(web!=null){web.onPause();if(playing)web.pauseTimers();}super.onPause();}
-    @Override protected void onResume(){super.onResume();Remote.enter(this);Updates.foreground=true;latest.start();updates.resume();updateHome();if(web!=null){web.resumeTimers();web.onResume();}}
+    @Override protected void onResume(){super.onResume();Remote.enter(this);Updates.foreground=true;latest.start();updates.resume();updates.peek();updateHome();if(web!=null){web.resumeTimers();web.onResume();}}
     @Override protected void onDestroy(){if(hay!=null)hay.close();if(bridge!=null)bridge.close();if(index!=null)index.close();if(updates!=null)updates.destroy();if(guest!=null)guest.destroy();if(web!=null){stack.removeView(web);web.destroy();}super.onDestroy();}
 }

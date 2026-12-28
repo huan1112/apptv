@@ -1,10 +1,18 @@
-# Vela TV 1.6
+# Vela TV 1.7
+
+## Mới
+
+- **Cài đặt** nằm ở trang chủ, gom theo nhóm: Phát video, Kho phim, Truyền hình, Điện thoại và sao lưu, Trình duyệt. Nút **Kho phim** mở cả các bộ lọc 4K, HDR, Remux, Đã xem.
+- **☰ → Báo lỗi**: 20 lần lỗi gần nhất kèm phiên bản, chụp ảnh gửi đi là đủ. Địa chỉ chỉ ghi tên máy chủ.
+- **Sao lưu**: Cài đặt → Điện thoại và sao lưu → quét QR, tải tệp về điện thoại; chọn lại tệp đó để khôi phục sau khi cài lại.
+- Có bản mới thì hiện nút **⬆ Bản …** cạnh ☰ (hỏi GitHub tối đa 6 giờ một lần).
+- Trước khi phát hành, GitHub mở app trên máy ảo Android TV và đi qua các màn chính (`tests/smoke.sh`); văng app thì không phát hành. Ảnh màn hình nằm trong Artifacts `smoke-shots`.
 
 Trình duyệt web, xem phim Google Drive / OneDrive và truyền hình cho Android TV 8 trở lên, điều khiển bằng remote.
 
 ## Sử dụng 1.6
 
-- Trên Sony X85L, chọn bản đầy đủ để có VLC dự phòng. Bản Lite bỏ thư viện giải mã VLC, vẫn dùng Rust và Media3. Chỉ kiểm tra GitHub khi bấm Cập nhật.
+- Trên Sony X85L, chọn bản đầy đủ để có VLC dự phòng. Bản Lite bỏ thư viện giải mã VLC, vẫn dùng Rust và Media3.
 - Vào Cài đặt để bật Chỉ bản gốc Drive. Khi không lấy được tệp, hãy dùng tài khoản có quyền đọc và tải. Không tăng độ phân giải của phim gốc. Giữ OK trên phim trong kho để kiểm tra HTTP Range, đổi nguồn, đánh dấu đã xem hoặc tra cứu TMDB. Đổi Google sử dụng bộ chọn tài khoản có sẵn trên thiết bị.
 - Giữ trái/phải khi ẩn thanh phát để tăng bước tua từ 10 giây đến 5 phút. Tua gần khung hình chính có thể lệch vài giây. Bấm INFO để theo dõi mạng, bộ đệm và độ phân giải. Tập tiếp theo có đếm ngược 10 giây khi có dữ liệu cùng thư mục.
 - Kho phim tìm kiếm không dấu theo từng từ và gộp phiên bản theo tên. Nhãn 4K/HDR/Remux dựa trên tên tệp, không thay thế thông số trong INFO. Phim mới được tính từ lúc quét kho. Có thể bật quét thư mục ghim khi mở ứng dụng, cách nhau ít nhất 6 giờ. Dữ liệu chỉ gồm thư mục đã lập chỉ mục.

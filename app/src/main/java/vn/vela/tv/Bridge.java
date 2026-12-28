@@ -17,7 +17,7 @@ final class Bridge {
     final byte[] secret=new byte[16];
     volatile ServerSocket server;
     volatile boolean closed;
-    boolean remote;volatile InetAddress paired;
+    boolean remote,saving;volatile InetAddress paired;
     AlertDialog dialog;
     Bridge(Browser b){this.b=b;RNG.nextBytes(secret);}
     static void menu(Browser b){
@@ -33,6 +33,45 @@ final class Bridge {
                 b.bridge=new Bridge(b);b.bridge.remote=true;b.bridge.start();
             }
         }).show();
+    }
+    static void backup(Browser b){
+        if(b.bridge!=null)b.bridge.close();
+        b.bridge=new Bridge(b);b.bridge.saving=true;b.bridge.start();
+    }
+    private static final String BACKUP="<meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>Vela sao lưu</title>"+
+        "<style>body{background:#0b0d12;color:white;font:17px system-ui;max-width:460px;margin:auto;padding:20px}h2{color:#e9c583}button,textarea{width:100%;box-sizing:border-box;border:0;border-radius:14px;padding:14px;font:inherit;background:#20262f;color:white}button{background:#e9c583;color:#0b0d12;margin:10px 0}</style>"+
+        "<h2>Vela TV · Sao lưu</h2><button id=s>Tải bản sao lưu về điện thoại</button><p>Để khôi phục: chọn tệp đã tải (hoặc dán nội dung), rồi bấm Khôi phục.</p><input id=f type=file><textarea id=t rows=7></textarea><button id=r>Khôi phục lên TV</button><p id=m></p>"+
+        "<script>const k=location.hash.slice(1),m=document.getElementById('m'),t=document.getElementById('t');"+
+        "async function post(body){try{let r=await fetch('/',{method:'POST',body:body});if(!r.ok)throw 0;return await r.text()}catch(e){m.textContent='Mất kết nối. Quét lại QR trên TV.';return null}}"+
+        "document.getElementById('s').onclick=async()=>{let v=await post(k+'\\nsave\\n');if(v===null)return;t.value=v;let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([v],{type:'application/json'}));a.download='vela-backup.json';a.click();m.textContent='Nếu không thấy tệp tải về, hãy chép toàn bộ chữ trong ô và cất giữ.'};"+
+        "document.getElementById('f').onchange=async e=>{if(e.target.files[0])t.value=await e.target.files[0].text()};"+
+        "document.getElementById('r').onclick=async()=>{let v=await post(k+'\\nload\\n'+t.value);if(v!==null)m.textContent=v};</script>";
+    private boolean handleBackup(String token,int first,String headers,DataInputStream in,DataOutputStream out)throws Exception{
+        if(first==0x47455420){respond(out,"text/html",BACKUP);return false;}
+        int length=0;
+        for(String l:headers.split("\r\n"))if(l.regionMatches(true,0,"Content-Length:",0,15))length=Integer.parseInt(l.substring(15).trim());
+        if(length<1||length>512000)return false;
+        String[] f=new String(read(in,length),StandardCharsets.UTF_8).split("\n",3);
+        if(f.length!=3||!token.equals(f[0]))return false;
+        if(f[1].equals("save")){respond(out,"application/json",Backup.save(b));return false;}
+        if(!f[1].equals("load"))return false;
+        Map<String,Map<String,Object>> data;
+        try{data=Backup.decode(f[2]);}
+        catch(org.json.JSONException e){respond(out,"text/plain","Đây không phải tệp sao lưu của Vela.");return false;}
+        respond(out,"text/plain","Đã gửi. Chọn Khôi phục trên TV để xác nhận.");
+        b.runOnUiThread(()->{
+            if(closed||b.isDestroyed())return;close();
+            new AlertDialog.Builder(b).setTitle("Khôi phục từ điện thoại?")
+                .setMessage("Ghim, yêu thích, lịch sử và cài đặt trên TV sẽ được thay bằng bản sao lưu.")
+                .setPositiveButton("Khôi phục",(d,i)->{Backup.restore(b,data);b.shelf.refresh();b.updateHome();Quick.say(b,"Đã khôi phục. Mở lại Vela để áp dụng đầy đủ.");})
+                .setNegativeButton("Hủy",null).show();
+        });
+        return true;
+    }
+    private static void respond(DataOutputStream out,String type,String text)throws IOException{
+        byte[] body=text.getBytes(StandardCharsets.UTF_8);
+        out.writeBytes("HTTP/1.1 200 OK\r\nContent-Type: "+type+"; charset=utf-8\r\nX-Content-Type-Options: nosniff\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nX-Frame-Options: DENY\r\nContent-Length: "+body.length+"\r\nConnection: close\r\n\r\n");
+        out.write(body);out.flush();
     }
     void close(){
         closed=true;try{if(server!=null)server.close();}catch(Exception ignored){}
@@ -67,8 +106,8 @@ final class Bridge {
         for(int y=0;y<29;y++)for(int x=0;x<29;x++)if(q.dark[y][x])canvas.drawRect(32+x*8,32+y*8,40+x*8,40+y*8,black);
         ImageView img=new ImageView(b);img.setImageBitmap(bmp);img.setAdjustViewBounds(true);
         img.setMaxHeight((int)(b.getResources().getDisplayMetrics().heightPixels*.52));
-        dialog=new AlertDialog.Builder(b).setTitle(remote?"Remote · Quét trong 3 phút":"Quét QR  ·  3 phút")
-            .setMessage(remote?"Chỉ dùng Wi-Fi riêng tin cậy. Quét và bấm Kết nối. HTTP nội bộ, tối đa 60 phút. Ngắt tại Điện thoại.":"Chỉ dùng mạng riêng tin cậy. Mở QR để gửi link hoặc sao chép địa chỉ QR vào Vela trên điện thoại để gộp lịch sử hai máy.")
+        dialog=new AlertDialog.Builder(b).setTitle(remote?"Remote · Quét trong 3 phút":saving?"Sao lưu  ·  Quét trong 3 phút":"Quét QR  ·  3 phút")
+            .setMessage(saving?"Chỉ dùng Wi-Fi nhà. Quét bằng điện thoại để tải bản sao lưu hoặc gửi bản cũ lên TV.":remote?"Chỉ dùng Wi-Fi riêng tin cậy. Quét và bấm Kết nối. HTTP nội bộ, tối đa 60 phút. Ngắt tại Điện thoại.":"Chỉ dùng mạng riêng tin cậy. Mở QR để gửi link hoặc sao chép địa chỉ QR vào Vela trên điện thoại để gộp lịch sử hai máy.")
             .setView(img).setNegativeButton("Đóng",null).setOnDismissListener(d->{if(!remote||paired==null)close();}).show();
     }
     static byte[] crypt(byte[] key,byte[] data,boolean encrypt,int direction)throws Exception{
@@ -103,7 +142,7 @@ final class Bridge {
         DataInputStream in=new DataInputStream(new BufferedInputStream(peer.getInputStream()));
         DataOutputStream out=new DataOutputStream(peer.getOutputStream());
         int first=in.readInt();
-        if(!remote&&first==0x56454c41){
+        if(!remote&&!saving&&first==0x56454c41){
             byte[] answer=crypt(secret,sync(crypt(secret,read(in,in.readInt()),false,1)),true,2);
             out.writeInt(answer.length);out.write(answer);out.flush();b.runOnUiThread(()->Quick.say(b,"Đã đồng bộ lịch sử"));return true;
         }
@@ -112,6 +151,7 @@ final class Bridge {
         while(h.length()<8192){int v=in.read();if(v<0)return false;h.append((char)v);
             if(v==10&&h.length()>=4&&h.substring(h.length()-4).equals("\r\n\r\n"))break;}
         if(remote)return Remote.handle(this,peer,token,first,h.toString(),in,out);
+        if(saving)return handleBackup(token,first,h.toString(),in,out);
         String html="<meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><body style='background:#0b0d12;color:white;font:18px sans-serif;padding:24px'><h2>Vela TV</h2>";
         boolean sent=false;
         if(first==0x47455420){

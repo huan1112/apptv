@@ -244,6 +244,7 @@ public final class Cloud extends Activity {
         status.setText((code==10?"Google không nhận bản cài này: kiểm tra tên gói vn.vela.tv và SHA-1 trong Cấu hình."
             :"Chưa cấp được quyền. Kiểm tra Google Play Services, tài khoản thử, Drive API và SHA-1 trong Cấu hình.")
             +(code==0?"":"  (mã "+code+")")+"  •  Vela TV "+Guest.version(this));
+        ErrorLog.add(this,"Tài khoản Google",status.getText().toString());
     }
     private void handleGoogle(AuthorizationResult r){
         if(r.hasResolution()){
@@ -387,6 +388,7 @@ public final class Cloud extends Activity {
             }catch(Exception e){ui(seq,()->{
                 boolean expired=("HTTP 401").equals(e.getMessage());
                 if(expired&&g&&!retried){retried=true;status.setText("Đang nối lại phiên Google…");authorizeGoogle(seq);return;}
+                ErrorLog.add(this,"Tài khoản","Chưa đọc được danh sách  "+e.getClass().getSimpleName()+"  "+e.getMessage());
                 status.setText(expired?"Phiên đã hết hạn. Chọn lại dịch vụ để kết nối.":"Chưa đọc được danh sách. Kiểm tra quyền, mạng hoặc thử lại.");
             });}
         });

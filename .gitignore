@@ -10,3 +10,4 @@ build/
 
 dist/
 *.b64
+smoke-shots/

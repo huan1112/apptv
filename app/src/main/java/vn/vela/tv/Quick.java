@@ -13,18 +13,6 @@ final class Quick {
     static SharedPreferences settings(Context c){return c.getSharedPreferences("player",0);}
     static boolean steady(Context c){return settings(c).getBoolean("steady",false);}
     static String mode(Context c){return steady(c)?"Ưu tiên ổn định":"Mở nhanh";}
-    static void options(Activity a,Runnable refresh){
-        boolean remember=settings(a).getBoolean("remember",true);
-        String[] choices={"Mở nhanh   •   Đệm đầu 0,7 giây","Ưu tiên ổn định   •   Đệm đầu 2,8 giây",
-            remember?"Tắt ghi nhớ vị trí":"Bật ghi nhớ vị trí","Xóa lịch sử xem"};
-        new AlertDialog.Builder(a).setTitle("Phát video  ·  "+mode(a))
-            .setItems(choices,(d,i)->{
-                if(i<2)settings(a).edit().putBoolean("steady",i==1).apply();
-                if(i==2)settings(a).edit().putBoolean("remember",!remember).apply();
-                if(i==3)new AlertDialog.Builder(a).setTitle("Xóa lịch sử và vị trí đã lưu?").setPositiveButton("Xóa",(x,y)->{settings(a).edit().remove("history").apply();refresh.run();}).setNegativeButton("Hủy",null).show();
-                refresh.run();
-            }).show();
-    }
     static String clock(long ms){return String.format(Locale.ROOT,"%d:%02d",ms/60000,ms/1000%60);}
     static void say(Context c,String text){Toast.makeText(c,text,Toast.LENGTH_SHORT).show();}
     static void pins(Browser a,String current){
