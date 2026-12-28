@@ -84,7 +84,7 @@ final class NewDubbed extends HorizontalScrollView {
             if(!film.pic.isEmpty())Art.into(p.picture,film.pic,300);
         }
         Poster more=card("Xem tất cả","›","@more");
-        more.setOnClickListener(v->owner.hay().menu());
+        more.setOnClickListener(v->owner.hay().page(ROOT+"/phim-moi",1));
         if(id!=null){
             View target=row.findViewWithTag(id);
             (target==null?row.getChildAt(0):target).requestFocus();

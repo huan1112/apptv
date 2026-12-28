@@ -207,6 +207,24 @@ public final class Browser extends Activity {
              .setPositiveButton("Đã hiểu",null).show();
     }
     void updateHome(){HomeRow.sync(this);hint.refresh();if(shelf.visible){lounge.refresh();watch.refresh();}}
+    void driveOriginal(){
+        EditText box=new EditText(this);box.setSingleLine();box.setHint("Dán liên kết tệp Google Drive");
+        PublicDrive current=PublicDrive.input(address.getText().toString());
+        if(current!=null&&!current.folder)box.setText(current.page());
+        box.setSelectAllOnFocus(true);
+        AlertDialog chooser=new AlertDialog.Builder(this).setTitle("Drive gốc")
+            .setMessage("Phát tệp gốc trong Vela. Nếu tệp cần quyền tải, chọn Tài khoản Google.")
+            .setView(box).setPositiveButton("Phát gốc",null)
+            .setNeutralButton("Tài khoản Google",null).setNegativeButton("Đóng",null).show();
+        for(int which:new int[]{AlertDialog.BUTTON_POSITIVE,AlertDialog.BUTTON_NEUTRAL}){
+            chooser.getButton(which).setOnClickListener(v->{
+                PublicDrive f=PublicDrive.input(box.getText().toString());
+                if(f==null||f.folder){box.setError("Cần link của một tệp Drive");return;}
+                chooser.dismiss();address.setText(f.page());
+                if(which==AlertDialog.BUTTON_NEUTRAL)guest().account(f,-1);else guest().direct(f);
+            });
+        }
+    }
     void pasteLink(){
         ClipboardManager cm=getSystemService(ClipboardManager.class);
         ClipData clip=cm==null?null:cm.getPrimaryClip();
@@ -247,6 +265,10 @@ public final class Browser extends Activity {
                 if(!r.isForMainFrame()) return false;
                 Uri u=r.getUrl(); if(!"https".equals(u.getScheme()))return true;
                 if(hay!=null&&hay.inWeb()&&(!"tvhay.buzz".equals(u.getHost())||u.getUserInfo()!=null||u.getPort()>0&&u.getPort()!=443))return true;
+                PublicDrive linked=PublicDrive.parse(u.toString());
+                if(!drivePlayer&&linked!=null&&!linked.folder){
+                    originalFromWeb(v,linked);return true;
+                }
                 if(r.hasGesture()){
                     if(guestLink(u.toString()))return true;
                     String t=Core.route(u.toString());
@@ -259,6 +281,8 @@ public final class Browser extends Activity {
                 if(v==web){if(custom!=null){root.removeView(custom);custom=null;}home();toast("TV thiếu bộ nhớ nên trang web đã đóng. Hãy mở lại.");}return true;
             }
             @Override public void doUpdateVisitedHistory(WebView v,String u,boolean reload){
+                PublicDrive linked=PublicDrive.parse(u);
+                if(!drivePlayer&&linked!=null&&!linked.folder){originalFromWeb(v,linked);return;}
                 if(v==web && u!=null && web.getVisibility()==View.VISIBLE && !address.hasFocus() && u.startsWith("https://")) address.setText(u);
             }
             @Override public void onPageFinished(WebView v,String u){
@@ -305,6 +329,11 @@ public final class Browser extends Activity {
     private void navigate(boolean force){
         String raw=address.getText().toString().trim();
         if(raw.isEmpty())return;
+        PublicDrive target=PublicDrive.input(raw);
+        if(target!=null){
+            getSystemService(InputMethodManager.class).hideSoftInputFromWindow(address.getWindowToken(),0);
+            guestLink(target.page());return;
+        }
         String t=Core.route(raw);
         if(!force && !raw.contains("://") && !raw.startsWith("//") && (!raw.matches("(?i)^[a-z][a-z0-9+.-]*:.*") || raw.startsWith("site:") || raw.startsWith("filetype:")) &&
                 (raw.startsWith("site:") || raw.startsWith("filetype:") || raw.contains(" ") || !raw.contains(".") || raw.matches("[0-9]+[.][0-9]+"))){
@@ -322,7 +351,21 @@ public final class Browser extends Activity {
         if(force || !t.startsWith("W")) play(url,raw.contains("://")?raw:"https://"+raw);
         else browse(url);
     }
+    private void originalFromWeb(WebView view,PublicDrive file){
+        view.post(()->{
+            if(view!=web||drivePlayer||playing||isFinishing()||isDestroyed())return;
+            home();address.setText(file.page());guestLink(file.page());
+        });
+    }
     void browse(String url){
+        PublicDrive f=PublicDrive.parse(url);
+        if(f!=null&&!f.folder){guestLink(f.page());return;}
+        showSite(url);
+    }
+    void preview(PublicDrive file){
+        if(file!=null&&!file.folder)showSite(file.preview());
+    }
+    private void showSite(String url){
         if(!url.startsWith("https://"))return;
         ensureWeb();latest.stop();shelf.visible=false;home.setVisibility(View.GONE);shield.setVisibility(View.VISIBLE);web.setVisibility(View.VISIBLE);web.requestFocus();
         PublicDrive drive=PublicDrive.parse(url);
@@ -358,7 +401,7 @@ public final class Browser extends Activity {
     }
     void launch(String url,String original,String title,long pos){
         if(playing || !url.startsWith("https://"))return;
-        if(web!=null&&custom==null&&PublicDrive.parse(original)!=null&&Quick.settings(this).getBoolean("reclaim",false))home();
+        if(web!=null&&custom==null&&PublicDrive.parse(original)!=null)home();
         playing=true;pending=original;
         Intent next=new Intent(this,Cinema.class).setData(Uri.parse(url)).putExtra("startAt",pos);
         String link=History.safe(original);
@@ -375,7 +418,7 @@ public final class Browser extends Activity {
         if(code==73){
             String link=result==RESULT_OK&&data!=null?data.getStringExtra("preview"):null;
             PublicDrive f=link==null?null:PublicDrive.parse(link);
-            if(f!=null&&!f.folder)browse(f.preview());
+            if(f!=null&&!f.folder)preview(f);
             else if(guest!=null)guest.returnToFolder();
             return;
         }
@@ -403,7 +446,7 @@ public final class Browser extends Activity {
                     guest.replay(file,data.getStringExtra("title"),data.getLongExtra("position",0));return;
                 }
             }
-            if(result==RESULT_OK && pending!=null){PublicDrive f=PublicDrive.parse(pending);browse(f!=null&&!f.folder?f.preview():pending);}else if(guest!=null && PublicDrive.parse(pending)!=null)guest.returnToFolder();}
+            if(result==RESULT_OK && pending!=null){PublicDrive f=PublicDrive.parse(pending);if(f!=null&&!f.folder)preview(f);else browse(pending);}else if(guest!=null && PublicDrive.parse(pending)!=null)guest.returnToFolder();}
     }
     @Override public boolean onKeyDown(int k,KeyEvent e){
         if(custom==null && (k==KeyEvent.KEYCODE_SEARCH || k==KeyEvent.KEYCODE_VOICE_ASSIST)){

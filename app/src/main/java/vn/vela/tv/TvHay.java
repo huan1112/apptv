@@ -97,39 +97,86 @@ final class TvHay {
         if(q.trim().isEmpty()){search();return;}
         page(ROOT+"/?view=tim-kiem&keyword="+Uri.encode(q.trim()),1);
     }
-    void page(String base,int p){
-        String url=base+(p==1?"":(base.contains("?")?"&":"?")+"page="+p);
-        fetch("Đang đọc danh mục…",url,this::menu,n->{
-            String html=read(n,url);
-            List<Film> list=films(html);
-            if(list.isEmpty())throw new java.io.IOException();
-            boolean has=html.contains("page="+(p+1)+"\"")||html.contains("page="+(p+1)+"'");
-            post(n,()->grid(base,p,list,has,0));
-        });
-    }
-    private void grid(String base,int p,List<Film> list,boolean has,int focus){
-        GridView grid=new GridView(b);grid.setNumColumns(4);grid.setBackgroundColor(Ui.INK);
-        int pad=Ui.dp(b,8);grid.setPadding(pad,pad,pad,pad);grid.setHorizontalSpacing(pad);grid.setVerticalSpacing(pad);
-        grid.setAdapter(new BaseAdapter(){
-            public int getCount(){return list.size();}
-            public Film getItem(int i){return list.get(i);}
-            public long getItemId(int i){return i;}
-            public View getView(int i,View old,ViewGroup parent){
-                Film f=list.get(i);
-                Poster v=old==null?new Poster(b,125):(Poster)old;
-                v.show(f.name+"\n"+track(f.lang)+(f.year>0?" · "+f.year:""),"▶",0);
-                Art.into(v.picture,f.pic,340);return v;
-            }
-        });
-        grid.setOnItemClickListener((v,r,i,id)->episodesFor(list.get(i),()->grid(base,p,list,has,i)));
-        AlertDialog.Builder d=new AlertDialog.Builder(b).setTitle("Kho phim  ·  Trang "+p).setView(grid)
-            .setNeutralButton("Danh mục",(x,i)->menu());
-        if(p>1)d.setNegativeButton("Trang trước",(x,i)->page(base,p-1));
-        if(has)d.setPositiveButton("Trang sau",(x,i)->page(base,p+1));
-        show(d,this::menu);
-        dialog.getWindow().setLayout((int)(b.getResources().getDisplayMetrics().widthPixels*.94),
-            (int)(b.getResources().getDisplayMetrics().heightPixels*.92));
-        grid.requestFocus();grid.setSelection(focus);
+    void page(String base,int p){new Catalog(new FilmPages(base,p)).open(0);}
+    private final class Catalog {
+        final FilmPages pages;
+        Catalog(FilmPages pages){this.pages=pages;}
+        GridView grid;
+        Button more;
+        TextView status;
+        BaseAdapter adapter;
+        boolean busy,failed;
+        int seq;
+        void open(int focus){
+            cancel();seq=generation;busy=false;
+            dialog=new Dialog(b,android.R.style.Theme_Material_NoActionBar_Fullscreen);
+            LinearLayout root=new LinearLayout(b);root.setOrientation(LinearLayout.VERTICAL);
+            root.setBackgroundColor(Ui.INK);
+            int pad=Ui.dp(b,10);root.setPadding(pad,pad,pad,pad);
+            LinearLayout head=new LinearLayout(b);
+            Button categories=new Button(b);Ui.card(categories,Ui.PANEL,Ui.TEXT);
+            categories.setText("Danh mục");categories.setOnClickListener(v->menu());
+            head.addView(categories);
+            status=Ui.text(b,"",15,Ui.GOLD,Ui.MEDIUM);status.setGravity(Gravity.CENTER);
+            head.addView(status,new LinearLayout.LayoutParams(0,-1,1));
+            more=new Button(b);Ui.card(more,Ui.RAISED,Ui.TEXT);
+            more.setOnClickListener(v->load(true));
+            head.addView(more);root.addView(head);
+            grid=new GridView(b);grid.setNumColumns(5);grid.setHorizontalSpacing(pad);grid.setVerticalSpacing(pad);
+            grid.setPadding(pad,pad,pad,pad);grid.setClipToPadding(false);
+            root.addView(grid,new LinearLayout.LayoutParams(-1,0,1));
+            adapter=new BaseAdapter(){
+                public int getCount(){return pages.items.size();}
+                public Film getItem(int i){return pages.items.get(i);}
+                public long getItemId(int i){return i;}
+                public View getView(int i,View old,ViewGroup parent){
+                    Film film=getItem(i);
+                    Poster card=old==null?new Poster(b,164):(Poster)old;
+                    card.show(film.name+"\n"+track(film.lang)+(film.year>0?" · "+film.year:""),"▶",0);
+                    Art.into(card.picture,film.pic,340);return card;
+                }
+            };
+            grid.setAdapter(adapter);
+            grid.setOnItemClickListener((v,r,i,id)->{
+                Film f=pages.items.get(i);
+                if(f.lang==1)instant(f,()->open(i));else episodesFor(f,()->open(i));
+            });
+            grid.setOnItemLongClickListener((v,r,i,id)->{episodesFor(pages.items.get(i),()->open(i));return true;});
+            grid.setOnScrollListener(new AbsListView.OnScrollListener(){
+                public void onScrollStateChanged(AbsListView v,int state){}
+                public void onScroll(AbsListView v,int first,int visible,int total){
+                    if(v==grid&&visible>0&&total>0&&first+visible>=total-10&&!failed)load(false);
+                }
+            });
+            dialog.setContentView(root);dialog.setOnCancelListener(x->menu());dialog.show();
+            if(pages.items.isEmpty())load(true);
+            else{update();grid.requestFocus();grid.setSelection(focus);}
+        }
+        void update(){
+            status.setText(busy?"Đang tải trang "+(pages.loaded+1)+"…":failed?"Chưa tải được trang "+(pages.loaded+1):
+                pages.items.size()+" phim   ·   "+pages.loaded+" trang"+(pages.end?"   ·   Đã hết":""));
+            more.setText(failed?"Thử lại":pages.end?"Đã hết":"Tải thêm");
+            more.setEnabled(!busy&&!pages.end);
+        }
+        void load(boolean jump){
+            if(!alive(seq)||busy||pages.end)return;
+            busy=true;failed=false;update();
+            int n=seq;String url=pages.url();
+            worker.submit(()->{
+                try{
+                    String html=read(n,url);
+                    List<Film> batch=films(html);
+                    if(batch.isEmpty())throw new java.io.IOException();
+                    int last=FilmPages.lastLink(html,pages.base);
+                    post(n,()->{
+                        int start=pages.items.size();
+                        int added=pages.append(batch,last);
+                        busy=false;update();adapter.notifyDataSetChanged();
+                        if(jump&&added>0){grid.requestFocus();grid.setSelection(start);}
+                    });
+                }catch(Exception e){post(n,()->{busy=false;failed=true;update();});}
+            });
+        }
     }
     void instant(Film film,Runnable up){
         String prior=null;

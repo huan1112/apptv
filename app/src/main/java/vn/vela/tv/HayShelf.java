@@ -146,6 +146,7 @@ final class HayShelf {
                     if(!film.pic.isEmpty())Art.into(p.picture,film.pic,300);
                     if(film.id.equals(key))p.requestFocus();
                 }
+                action(row,"Xem tất cả  ›",()->hay.page(ROOT+PATH[k],1));
                 row.setTag(data);
                 if(key!=null&&!row.hasFocus()&&row.getChildCount()>0)row.getChildAt(0).requestFocus();
             }catch(org.json.JSONException ignored){}

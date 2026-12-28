@@ -32,6 +32,9 @@ final class Vista extends LinearLayout {
         dubbed.setOnClickListener(v->b.hay().menu());
         LayoutParams film=new LayoutParams(-2,-1);film.leftMargin=dp(12);
         actions.addView(dubbed,film);
+        Button drive=new Button(b);drive.setText("Drive gốc");drive.setTextSize(14);
+        Ui.card(drive,Ui.RAISED,Ui.GOLD);drive.setOnClickListener(v->b.driveOriginal());
+        LayoutParams file=new LayoutParams(-2,-1);file.leftMargin=dp(12);actions.addView(drive,file);
     }
     TextView line(String text,int size,int color){
         TextView t=new TextView(owner);t.setText(text);t.setTextSize(size);t.setTextColor(color);

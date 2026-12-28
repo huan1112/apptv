@@ -8,7 +8,7 @@ import java.net.URI;
 final class PublicDrive {
     private static final String ID="[A-Za-z0-9_-]{10,160}";
     private static final Pattern DIR=Pattern.compile("^/drive/(?:u/[0-9]+/)?(?:mobile/)?folders/(?:("+ID+")/)*("+ID+")/?$");
-    private static final Pattern FILE=Pattern.compile("^/file/(?:u/[0-9]+/)?d/("+ID+")(?:/(?:view|preview|edit))?/?$");
+    private static final Pattern FILE=Pattern.compile("^/(?:drive/)?(?:u/[0-9]+/)?file/(?:u/[0-9]+/)?d/("+ID+")(?:/(?:view|preview|edit|mobilebasic))?/?$");
     final String id,key,title;
     final boolean folder;
     PublicDrive(String id,String key,String title,boolean folder){
@@ -26,19 +26,29 @@ final class PublicDrive {
     static PublicDrive parse(String text){
         if(text==null)return null;
         try{
-            URI u=URI.create(text);
+            String value=text.trim();
+            if(value.startsWith("drive.google.com/"))value="https://"+value;
+            URI u=URI.create(value);
             if(!"https".equalsIgnoreCase(u.getScheme())||!"drive.google.com".equalsIgnoreCase(u.getHost())
                 || u.getRawUserInfo()!=null || (u.getPort()!=-1&&u.getPort()!=443))return null;
             String key=param(u,"resourcekey"),path=u.getRawPath();
             Matcher d=DIR.matcher(path),f=FILE.matcher(path);
             if(d.matches())return new PublicDrive(d.group(2),key,"Thư mục Drive",true);
             if(f.matches())return new PublicDrive(f.group(1),key,"Video Drive",false);
-            if(path.equals("/open")||path.equals("/uc")){
+            if(path.matches("/(?:drive/)?(?:u/[0-9]+/)?(?:open|uc|download)/?")){
                 String id=param(u,"id");
                 if(id.matches(ID))return new PublicDrive(id,key,"Video Drive",false);
             }
         }catch(IllegalArgumentException ignored){}
         return null;
+    }
+    static PublicDrive input(String text){
+        PublicDrive direct=parse(text);
+        if(direct!=null||text==null)return direct;
+        Matcher link=Pattern.compile("(?i)(?:^|\\s)(?:https://)?drive\\.google\\.com/[^\\s<>]+").matcher(text);
+        if(!link.find())return null;
+        String url=link.group().trim().replaceAll("[).,;]+$","");
+        return link.find()?null:parse(url);
     }
     static PublicDrive shared(String link,String expectedId){
         if(link==null)return null;
@@ -52,33 +62,22 @@ final class PublicDrive {
     String preview(){return "https://drive.google.com/file/d/"+id+"/preview"+(key.isEmpty()?"":"?resourcekey="+key);}
     String download(){return "https://drive.usercontent.google.com/download?id="+id+"&export=download"
         +(key.isEmpty()?"":"&resourcekey="+key);}
-    private static String attr(String html,String name){
-        Matcher m=Pattern.compile("\\s"+name+"\\s*=\\s*['\"]([^'\"]*)['\"]",Pattern.CASE_INSENSITIVE).matcher(html);
-        return m.find()?m.group(1):"";
-    }
-    // Follow only Google's displayed GET form for this exact file after explicit consent.
+    // Only accept the Drive confirmation form for the requested file.
     String confirmation(String page){
-        Matcher form=Pattern.compile("<form\\b[^>]*>",Pattern.CASE_INSENSITIVE).matcher(page);
-        while(form.find()){
-            String tag=form.group();
-            if(!attr(tag,"id").equals("download-form") || !attr(tag,"method").equalsIgnoreCase("get") ||
-               !attr(tag,"action").equals("https://drive.usercontent.google.com/download"))continue;
-            int end=page.indexOf("</form>",form.end());if(end<0)return null;
-            Matcher fields=Pattern.compile("<input\\b[^>]*>",Pattern.CASE_INSENSITIVE).matcher(page.substring(form.end(),end));
-            Map<String,String> values=new HashMap<>();
-            while(fields.find()){
-                String t=fields.group(),v=attr(t,"value");
-                // Google's "at" token carries a colon. Dropping it brings the warning page back instead of the film.
-                if(attr(t,"type").equalsIgnoreCase("hidden") && v.matches("[A-Za-z0-9_:.-]{1,240}"))
-                    values.put(attr(t,"name"),v);
-            }
-            if(!id.equals(values.get("id")) || !"download".equals(values.get("export")) || !values.containsKey("confirm"))return null;
-            StringBuilder result=new StringBuilder(download());
-            for(String k:Arrays.asList("confirm","uuid","at"))if(values.containsKey(k))
-                result.append("&").append(k).append("=").append(values.get(k).replace(":","%3A"));
-            return result.toString();
+        org.jsoup.nodes.Element form=org.jsoup.Jsoup.parse(page).selectFirst("form#download-form");
+        if(form==null||!form.attr("method").equalsIgnoreCase("get"))return null;
+        String action=form.attr("action");
+        if(!action.equals("/download")&&!action.equals("https://drive.usercontent.google.com/download"))return null;
+        Map<String,String> fields=new HashMap<>();
+        for(org.jsoup.nodes.Element in:form.select("input[type=hidden][name]")){
+            String k=in.attr("name"),v=in.attr("value");
+            if(!Arrays.asList("id","export","confirm","uuid","at").contains(k))continue;
+            if(v.isEmpty()||v.length()>2048||fields.put(k,v)!=null)return null;
         }
-        return null;
+        if(!id.equals(fields.get("id"))||!"download".equals(fields.get("export"))||!fields.containsKey("confirm"))return null;
+        okhttp3.HttpUrl.Builder url=okhttp3.HttpUrl.get(download()).newBuilder();
+        for(String k:Arrays.asList("confirm","uuid","at"))if(fields.containsKey(k))url.addQueryParameter(k,fields.get(k));
+        return url.build().toString();
     }
     /** The heading of a page Google sent instead of a file, to tell the viewer why. */
     static String pageTitle(String page){

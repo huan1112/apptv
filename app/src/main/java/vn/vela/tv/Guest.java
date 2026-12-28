@@ -121,6 +121,9 @@ final class Guest {
             }catch(Exception ignored){}
         });
     }
+    void direct(PublicDrive file){
+        parents.clear();requested=-1;load(file,false);
+    }
     void replay(PublicDrive item,String title,long pos){
         parents.clear();requested=pos;load(new PublicDrive(item.id,item.key,title,false));
     }
@@ -174,7 +177,7 @@ final class Guest {
             .setMessage(why+"\n\nThử tài khoản Google có quyền tải tệp này. Bản xem trước có thể chỉ đạt 1080p và mất HDR.")
             .setPositiveButton("Bản gốc · Google",(d,i)->account(item,pos))
             .setNeutralButton("Thử lại",(d,i)->{requested=pos;load(item,false);})
-            .setNegativeButton(strict?"Đóng":"Xem trước",(d,i)->{if(strict)up();else owner.browse(item.preview());}));
+            .setNegativeButton(strict?"Đóng":"Xem trước",(d,i)->{if(strict)up();else owner.preview(item);}));
     }
     void account(PublicDrive item,long pos){
         String link=CloudRef.link(true,item.id);
@@ -216,7 +219,7 @@ final class Guest {
     void returnToFolder(){if(!parents.isEmpty())up();}
     private void unavailable(PublicDrive item,String message){
         show(new AlertDialog.Builder(owner).setTitle(item.title).setMessage(message+"\nVela TV "+version(owner))
-            .setPositiveButton(item.folder?"Mở trang gốc":"Trình phát Drive",(d,i)->owner.browse(item.folder?item.page():item.preview()))
+            .setPositiveButton(item.folder?"Mở trang gốc":"Trình phát Drive",(d,i)->{if(item.folder)owner.browse(item.page());else owner.preview(item);})
             .setNeutralButton("Thử lại",(d,i)->load(item)).setNegativeButton("Đóng",(d,i)->up()));
     }
     private void start(PublicDrive file,String url){cancel();
