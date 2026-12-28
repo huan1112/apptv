@@ -58,10 +58,11 @@ public final class Browser extends Activity {
     private static final String[] QUERIES={"https://www.google.com/search?q=","https://www.bing.com/search?q=","https://duckduckgo.com/?q="};
     private int engine;
     private void options(){
-        String[] names={"Cập nhật","Tìm bằng "+ENGINES[engine]+"  •  Đổi công cụ","Tìm trong trang","Tải lại","Trang tiếp theo","Trang chủ","Xóa dữ liệu duyệt web","★  Ghim hoặc mở liên kết","Chế độ phát video","Lịch sử xem","Kho cập nhật GitHub","Hướng dẫn","Cài đặt phim, TV và NAS"};
+        String[] names={"Cập nhật","Lịch sử duyệt web","Tìm bằng "+ENGINES[engine]+"  •  Đổi công cụ","Tìm trong trang","Tải lại","Trang tiếp theo","Trang chủ","Xóa dữ liệu duyệt web","★  Ghim hoặc mở liên kết","Chế độ phát video","Lịch sử xem","Kho cập nhật GitHub","Hướng dẫn","Cài đặt phim, TV và NAS"};
         new AlertDialog.Builder(this).setTitle("Trình duyệt").setItems(names,(d,choice)->{
             if(choice==0){updates.check();return;}
-            int i=choice-1;
+            if(choice==1){WebVisits.show(this);return;}
+            int i=choice-2;
             if(i==0)new AlertDialog.Builder(this).setTitle("Công cụ tìm kiếm").setSingleChoiceItems(ENGINES,engine,(x,j)->{
                 engine=j;getPreferences(0).edit().putInt("engine",j).apply();x.dismiss();updateHint();address.requestFocus();
             }).show();
@@ -88,7 +89,7 @@ public final class Browser extends Activity {
             if(i==6)Quick.pins(this,address.getText().toString());
             if(i==7)Quick.options(this,()->{mode.setText(Quick.mode(this));hint.refresh();});
             if(i==5)new AlertDialog.Builder(this).setTitle("Xóa cookie, lịch sử và bộ nhớ web?").setPositiveButton("Xóa",(x,y)->{
-                ensureWeb();web.clearCache(true);home();WebStorage.getInstance().deleteAllData();CookieManager.getInstance().removeAllCookies(null);
+                WebVisits.clear(this);ensureWeb();web.clearCache(true);home();WebStorage.getInstance().deleteAllData();CookieManager.getInstance().removeAllCookies(null);
             }).setNegativeButton("Hủy",null).show();
         }).show();
     }
@@ -162,7 +163,7 @@ public final class Browser extends Activity {
         nav("Truyền hình",R.drawable.ic_tv,()->startActivity(new Intent(this,LiveTV.class)));
         nav("Kho phim",R.drawable.ic_film,()->index.list(false));
         nav("Tài khoản",R.drawable.ic_cloud,()->startActivity(new Intent(this,Cloud.class)));
-        nav("Lịch sử",R.drawable.ic_clock,()->History.show(this));
+        nav("Lịch sử",R.drawable.ic_clock,()->WebVisits.menu(this));
         nav("Đã ghim",R.drawable.ic_star,()->Quick.pins(this,address.getText().toString()));
         nav("Điện thoại",R.drawable.ic_phone,()->Bridge.menu(this));
         mode=nav(Quick.mode(this),R.drawable.ic_speed,()->Quick.options(this,()->{mode.setText(Quick.mode(this));hint.refresh();}));
@@ -212,16 +213,22 @@ public final class Browser extends Activity {
         PublicDrive current=PublicDrive.input(address.getText().toString());
         if(current!=null&&!current.folder)box.setText(current.page());
         box.setSelectAllOnFocus(true);
+        LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);form.addView(box);
+        CheckBox prefer=new CheckBox(this);
+        prefer.setText("Ưu tiên tài khoản Google cho các tệp Drive");
+        prefer.setChecked(Quick.settings(this).getBoolean("driveAccountFirst",false));
+        form.addView(prefer);
         AlertDialog chooser=new AlertDialog.Builder(this).setTitle("Drive gốc")
             .setMessage("Phát tệp gốc trong Vela. Nếu tệp cần quyền tải, chọn Tài khoản Google.")
-            .setView(box).setPositiveButton("Phát gốc",null)
+            .setView(form).setPositiveButton("Phát gốc",null)
             .setNeutralButton("Tài khoản Google",null).setNegativeButton("Đóng",null).show();
         for(int which:new int[]{AlertDialog.BUTTON_POSITIVE,AlertDialog.BUTTON_NEUTRAL}){
             chooser.getButton(which).setOnClickListener(v->{
                 PublicDrive f=PublicDrive.input(box.getText().toString());
                 if(f==null||f.folder){box.setError("Cần link của một tệp Drive");return;}
                 chooser.dismiss();address.setText(f.page());
-                if(which==AlertDialog.BUTTON_NEUTRAL)guest().account(f,-1);else guest().direct(f);
+                Quick.settings(this).edit().putBoolean("driveAccountFirst",prefer.isChecked()).apply();
+                if(which==AlertDialog.BUTTON_NEUTRAL||prefer.isChecked())guest().account(f,-1);else guest().direct(f);
             });
         }
     }
@@ -286,7 +293,7 @@ public final class Browser extends Activity {
                 if(v==web && u!=null && web.getVisibility()==View.VISIBLE && !address.hasFocus() && u.startsWith("https://")) address.setText(u);
             }
             @Override public void onPageFinished(WebView v,String u){
-                if(v==web&&hay!=null&&hay.inWeb())hay.loaded(v,u);
+                if(v==web&&!drivePlayer&&u!=null&&u.equals(v.getUrl())&&(hay==null||!hay.inWeb()))WebVisits.save(this,u,v.getTitle());
                 if(v==web&&drivePlayer&&!tapped){tapped=true;v.postDelayed(Browser.this::tap,2500);}
                 if(v==web && filter) shield.setText("Chặn • "+count.get());
             }

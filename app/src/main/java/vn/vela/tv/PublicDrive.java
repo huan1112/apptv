@@ -86,8 +86,10 @@ final class PublicDrive {
     }
     /** Plain words for Google's download-limit page; null for any other page. */
     static String limit(String title){
-        return title.toLowerCase(Locale.ROOT).contains("quota exceeded")
-            ?"Google báo phim này tạm hết lượt tải vì nhiều người xem. Hãy thử lại sau, có thể tới 24 giờ, hoặc xem bằng Trình phát Drive.":null;
+        String s=title.trim().toLowerCase(Locale.ROOT);
+        if(s.equals("google drive - quota exceeded")||s.equals("drive - quota exceeded"))
+            return "Drive báo tạm hết lượt tải bản gốc. Hãy thử lại sau.";
+        return Signal.refusal(title);
     }
     @Override public String toString(){return (folder?"▸  ":"▶  ")+title;}
 }

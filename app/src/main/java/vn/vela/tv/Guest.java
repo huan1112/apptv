@@ -128,7 +128,7 @@ final class Guest {
         parents.clear();requested=pos;load(new PublicDrive(item.id,item.key,title,false));
     }
     private void load(PublicDrive item){
-        if(!item.folder&&Quick.settings(owner).getBoolean("oauth."+item.id,false)){
+        if(!item.folder&&(Quick.settings(owner).getBoolean("driveAccountFirst",false)||Quick.settings(owner).getBoolean("oauth."+item.id,false))){
             long pos=requested;requested=-1;cancel();account(item,pos);return;
         }
         load(item,false);
@@ -174,7 +174,7 @@ final class Guest {
         cancel();requested=-1;
         boolean strict=Quick.settings(owner).getBoolean("strict",false);
         show(new AlertDialog.Builder(owner).setTitle("Chưa mở được tệp gốc")
-            .setMessage(why+"\n\nThử tài khoản Google có quyền tải tệp này. Bản xem trước có thể chỉ đạt 1080p và mất HDR.")
+            .setMessage(why+"\n\nTài khoản Google cần có quyền tải. Nếu Drive giới hạn cả tệp, đăng nhập cũng có thể không phát được.")
             .setPositiveButton("Bản gốc · Google",(d,i)->account(item,pos))
             .setNeutralButton("Thử lại",(d,i)->{requested=pos;load(item,false);})
             .setNegativeButton(strict?"Đóng":"Xem trước",(d,i)->{if(strict)up();else owner.preview(item);}));

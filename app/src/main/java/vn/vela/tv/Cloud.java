@@ -107,7 +107,7 @@ public final class Cloud extends Activity {
             try{startActivityForResult(android.accounts.AccountManager.newChooseAccountIntent(null,null,new String[]{"com.google"},null,null,null,null),42);}
             catch(RuntimeException unavailable){Quick.say(this,"TV không hỗ trợ chọn tài khoản. Hãy dùng Cài đặt hệ thống.");}
         });button("OneDrive",this::loginMicrosoft);
-        button("Cấu hình",this::settings);button("Ngắt phiên",()->{reset();preferredAccount=null;getPreferences(0).edit().remove("google").apply();status.setText("Đã xóa phiên trong ứng dụng");});
+        button("Cấu hình",this::settings);button("Ngắt phiên",()->{reset();Quick.settings(this).edit().remove("driveAccountFirst").apply();preferredAccount=null;getPreferences(0).edit().remove("google").apply();status.setText("Đã xóa phiên trong ứng dụng");});
         status=new TextView(this);status.setTextColor(Ui.GOLD);status.setTextSize(17);
         status.setText("Chọn Cấu hình khi dùng lần đầu. Chỉ yêu cầu quyền đọc tệp.");
         body.addView(status);
@@ -181,7 +181,13 @@ public final class Cloud extends Activity {
                     }
                     play(item,Math.max(0L,pos),shared);
                 });
-            }catch(Exception e){ui(seq,()->denied(shared,"Không lấy được thông tin tệp. Kiểm tra mạng, tài khoản và quyền xem."));}
+            }catch(Exception e){
+                String msg="HTTP 403".equals(e.getMessage())?"Drive từ chối đọc thông tin tệp (403). Kiểm tra quyền tài khoản và cấu hình Drive API.":
+                    "HTTP 404".equals(e.getMessage())?"Tài khoản chưa thấy tệp này hoặc tệp đã bị xóa (404).":
+                    "HTTP 429".equals(e.getMessage())?"Drive giới hạn tần suất yêu cầu (429). Hãy thử lại sau.":
+                    "Không lấy được thông tin tệp. Kiểm tra mạng, tài khoản và quyền xem.";
+                ui(seq,()->denied(shared,msg));
+            }
         });
     }
     private void denied(PublicDrive shared,String message){

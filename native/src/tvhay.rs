@@ -60,7 +60,7 @@ mod tests{
 
 pub fn frame(raw:&str)->Option<String>{
     let u=Url::parse(raw).ok()?;
-    if u.origin().ascii_serialization()!="https://player.phimapi.com"||u.path()!="/player/"||
+    if u.origin().ascii_serialization()!="https://player.phimapi.com"||!matches!(u.path(),"/player/"|"/player")||
         !u.username().is_empty()||u.password().is_some(){return None}
     let target=u.query_pairs().find(|(k,_)|k=="url")?.1.into_owned();
     allowed(&target).then_some(target)
@@ -69,6 +69,7 @@ pub fn frame(raw:&str)->Option<String>{
 #[test]
 fn public_frame(){
     let src="https://player.phimapi.com/player/?url=https://a.kvp1226.com/20261110/sample/index.m3u8";
+    assert!(frame(&src.replace("/player/?","/player?")).is_some());
     assert_eq!(frame(src).as_deref(),Some("https://a.kvp1226.com/20261110/sample/index.m3u8"));
     assert!(frame(&src.replace("player.phimapi.com","player.phimapi.com.invalid")).is_none());
     assert!(frame(&src.replace("a.kvp1226.com","127.0.0.1")).is_none());

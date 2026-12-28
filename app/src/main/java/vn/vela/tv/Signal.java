@@ -10,11 +10,13 @@ final class Signal {
     }
     static String refusal(String response){
         String s=response.toLowerCase(java.util.Locale.ROOT);
-        if(s.contains("downloadquotaexceeded")||s.contains("quota exceeded")||s.contains("too many users have viewed"))
-            return "Drive báo tệp tạm hết lượt tải. Thử lại sau.";
+        if(s.contains("downloadquotaexceeded")||s.contains("too many users have viewed")||
+           s.contains("quá nhiều người dùng đã xem")||s.contains("quá nhiều người đã xem"))
+            return "Drive báo tệp tạm hết lượt tải. Hãy thử lại sau.";
         if(s.contains("cannotdownloadfile")||s.contains("filenotdownloadable")||s.contains("insufficientfilepermissions"))
             return "Drive không cho phép tải bản gốc bằng tài khoản này.";
         if(s.contains("ratelimitexceeded"))return "Drive giới hạn tốc độ yêu cầu. Hãy chờ rồi thử lại.";
+        if(s.contains("quota exceeded")||s.contains("quotaexceeded"))return "Drive báo chạm hạn mức nhưng chưa xác định loại hạn mức.";
         return null;
     }
     static String sound(String mime,int n){

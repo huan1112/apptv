@@ -26,7 +26,14 @@ public final class Cinema extends Activity {
             String type=response.header("Content-Type","");
             if(response.isSuccessful() && type.regionMatches(true,0,"text/html",0,9)){
                 String why="";
-                try{why=PublicDrive.pageTitle(response.peekBody(65536).string());}catch(IOException ignored){}
+                try{
+                    String html=response.peekBody(65536).string();
+                    why=PublicDrive.pageTitle(html);
+                    if("drive.usercontent.google.com".equals(response.request().url().host())){
+                        String reason=Signal.refusal(org.jsoup.Jsoup.parse(html).body().text());
+                        if(reason!=null&&!reason.contains("chưa xác định"))why="DRIVE "+reason;
+                    }
+                }catch(IOException ignored){}
                 response.close();throw new IOException(HTML+why);
             }
             return response;
@@ -251,6 +258,7 @@ public final class Cinema extends Activity {
             if("RANGE_IGNORED".equals(t.getMessage()))return "Drive không trả về đoạn video đã yêu cầu. Kết nối lại để tránh tải từ đầu.";
             if(t.getMessage()!=null&&t.getMessage().startsWith(HTML)){
                 String why=t.getMessage().substring(HTML.length());
+                if(why.startsWith("DRIVE "))return why.substring(6);
                 String limit=PublicDrive.limit(why);
                 if(limit!=null)return limit;
                 return "Máy chủ trả về trang web thay cho video"+(why.isEmpty()?"":" ("+why+")")+". Thử Trình phát Drive hoặc lấy lại liên kết.";

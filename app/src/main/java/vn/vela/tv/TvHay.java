@@ -22,31 +22,15 @@ final class TvHay {
     private Dialog dialog;
     private Runnable back;
     private boolean openedWeb;
-    private String watch,titleToPlay;
-    private long startAt;
-    void leftWeb(){openedWeb=false;watch=null;}
-    void loaded(android.webkit.WebView view,String url){
-        if(watch==null||!watch.equals(url))return;
-        int seq=generation;
-        // Some pages create the player only after their own JavaScript runs.
-        for(int delay:new int[]{150,850,2200,4500})view.postDelayed(()->{
-            if(!alive(seq)||!openedWeb||!url.equals(watch)||!url.equals(view.getUrl()))return;
-            view.evaluateJavascript("(function(){var frames=document.querySelectorAll('iframe');for(var i=0;i<frames.length;i++){var f=frames[i];if(f.getBoundingClientRect().height>100&&f.src.indexOf('https://player.phimapi.com/player/?')===0)return f.src;}return '';})()",json->{
-                if(!alive(seq)||!url.equals(watch)||!url.equals(view.getUrl())||!b.hasWindowFocus())return;
-                try{
-                    Object value=new org.json.JSONTokener(json).nextValue();
-                    if(!(value instanceof String))return;
-                    String media=Core.hayFrame((String)value);
-                    if(media.isEmpty())return;
-                    watch=null;
-                    b.hayLaunch(media,url,titleToPlay,startAt);
-                }catch(org.json.JSONException ignored){}
-            });
-        },delay);
+    private android.webkit.WebView probe;
+    void leftWeb(){openedWeb=false;}
+    private void stopProbe(){
+        android.webkit.WebView old=probe;probe=null;
+        if(old!=null){old.stopLoading();old.destroy();}
     }
     TvHay(Browser owner){b=owner;}
     void cancel(){
-        generation++;
+        generation++;stopProbe();
         Call c=current;if(c!=null)c.cancel();
         if(dialog!=null){dialog.dismiss();dialog=null;}
     }
@@ -248,10 +232,7 @@ final class TvHay {
             String direct="";
             try{
                 String html=read(n,ep.href);
-                for(Element frame:Jsoup.parse(html).select("iframe[src]")){
-                    direct=Core.hayFrame(frame.attr("src"));
-                    if(!direct.isEmpty())break;
-                }
+                direct=HayFeed.stream(html);
             }catch(Exception ignored){}
             if(direct.isEmpty()&&ep.lang!=0&&ep.href.endsWith("?sv=0")){
                 try{
@@ -261,15 +242,54 @@ final class TvHay {
             }
             String source=direct;
             post(n,()->{
-                cancel();back=up;
-                if(source.isEmpty()){
-                    titleToPlay=title;startAt=pos;web(ep.href,up);watch=ep.href;return;
-                }
-                b.hayLaunch(source,ep.href,title,pos);
+                if(source.isEmpty())resolvePlayer(n,film,ep,title,up,pos);
+                else launch(source,ep,title,up,pos);
             });
         });
     }
-    void web(String url,Runnable up){cancel();watch=null;back=up;openedWeb=true;b.browse(url);}
+    private void launch(String src,Episode ep,String title,Runnable up,long pos){
+        cancel();leftWeb();back=up;
+        b.hayLaunch(src,ep.href,title,pos);
+    }
+    // A dynamic episode can insert its player after the initial response.
+    // Keep the progress dialog in front. No views, popup windows or JS bridges are exposed.
+    private void resolvePlayer(int n,Film film,Episode ep,String title,Runnable up,long pos){
+        if(!alive(n))return;
+        Runnable failed=()->{
+            if(!alive(n))return;
+            show(new AlertDialog.Builder(b).setTitle("Chưa tìm thấy luồng video")
+                .setMessage(title+"\nChọn máy chủ khác hoặc thử lại sau.")
+                .setPositiveButton("Chọn nguồn",(d,i)->episodesFor(film,up))
+                .setNeutralButton("Thử lại",(d,i)->play(film,ep,up,pos))
+                .setNegativeButton("Quay lại",(d,i)->up.run()),up);
+        };
+        try{
+            android.webkit.WebView v=new android.webkit.WebView(b);probe=v;
+            android.webkit.WebSettings cfg=v.getSettings();
+            cfg.setAllowFileAccess(false);cfg.setAllowContentAccess(false);
+            cfg.setLoadsImagesAutomatically(false);cfg.setMediaPlaybackRequiresUserGesture(true);
+            cfg.setJavaScriptCanOpenWindowsAutomatically(false);cfg.setJavaScriptEnabled(true);
+            android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(v,false);
+            v.setWebViewClient(new android.webkit.WebViewClient(){
+                @Override public boolean shouldOverrideUrlLoading(android.webkit.WebView view,android.webkit.WebResourceRequest req){
+                    return req.isForMainFrame()&&!ep.href.equals(req.getUrl().toString());
+                }
+                @Override public android.webkit.WebResourceResponse shouldInterceptRequest(android.webkit.WebView view,android.webkit.WebResourceRequest req){
+                    String url=req.getUrl().toString();
+                    if(!req.isForMainFrame()&&url.startsWith("https://player.phimapi.com/")){
+                        String src=Core.hayFrame(url);
+                        if(!src.isEmpty())post(n,()->{if(probe==v&&dialog!=null&&dialog.isShowing()&&Updates.foreground)launch(src,ep,title,up,pos);});
+                    }
+                    if(url.equals(ep.href)||(!req.isForMainFrame()&&url.startsWith(ROOT+"/")&&"GET".equals(req.getMethod())&&
+                            (req.getUrl().getPath().endsWith(".js")||req.getUrl().getPath().startsWith("/api/"))))return null;
+                    return new android.webkit.WebResourceResponse("text/plain","UTF-8",new java.io.ByteArrayInputStream(new byte[0]));
+                }
+            });
+            v.loadUrl(ep.href);
+            b.getWindow().getDecorView().postDelayed(failed,11000);
+        }catch(RuntimeException unavailable){failed.run();}
+    }
+    void web(String url,Runnable up){cancel();back=up;openedWeb=true;b.browse(url);}
     boolean inWeb(){return openedWeb;}
     boolean returning(boolean site,String pending){
         if(site){web(pending,back==null?this::menu:back);return true;}

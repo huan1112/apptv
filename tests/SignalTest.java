@@ -5,6 +5,8 @@ class SignalTest {
   assert Signal.refusal("downloadQuotaExceeded").contains("hết lượt tải");
   assert Signal.refusal("insufficientFilePermissions").contains("không cho phép");
   assert Signal.refusal("Forbidden")==null;
+  assert !Signal.refusal("Quota exceeded for quota metric").contains("hết lượt tải");
+  assert Signal.refusal("too many users have viewed").contains("hết lượt tải");
   assert Signal.sound("audio/vnd.dts",6).contains("5.1");
   assert Signal.picture("video/avc",null,C.COLOR_TRANSFER_SDR).equals("SDR");
   assert Signal.picture("video/hevc","dvhe.05.06",C.COLOR_TRANSFER_ST2084).equals("Dolby Vision");

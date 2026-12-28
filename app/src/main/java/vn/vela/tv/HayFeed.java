@@ -30,6 +30,19 @@ final class HayFeed {
         return v.contains("thuyết minh")?1:v.contains("lồng tiếng")?2:0;
     }
     static String track(int lang){return lang==1?"Thuyết minh":lang==2?"Lồng tiếng":"Bản phát";}
+    static String stream(String html){
+        Document doc=Jsoup.parse(html,ROOT+"/");
+        for(Element el:doc.select("iframe[src],iframe[data-src],iframe[data-lazy-src],video[src],video source[src]")){
+            for(String field:new String[]{"data-src","data-lazy-src","src"}){
+                if(!el.hasAttr(field))continue;
+                String src=el.absUrl(field);
+                String result=el.tagName().equals("iframe")?Core.hayFrame(src):
+                    Core.hayFrame(okhttp3.HttpUrl.get("https://player.phimapi.com/player/").newBuilder().addQueryParameter("url",src).build().toString());
+                if(!result.isEmpty())return result;
+            }
+        }
+        return "";
+    }
     static String picture(Element image){
         if(image==null)return null;
         for(String field:new String[]{"data-src","data-original","data-lazy-src","data-srcset","srcset","src"}){
