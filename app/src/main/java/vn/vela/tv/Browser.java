@@ -293,7 +293,7 @@ public final class Browser extends Activity {
                 if(v==web && u!=null && web.getVisibility()==View.VISIBLE && !address.hasFocus() && u.startsWith("https://")) address.setText(u);
             }
             @Override public void onPageFinished(WebView v,String u){
-                if(v==web&&!drivePlayer&&u!=null&&u.equals(v.getUrl())&&(hay==null||!hay.inWeb()))WebVisits.save(this,u,v.getTitle());
+                if(v==web&&!drivePlayer&&u!=null&&u.equals(v.getUrl())&&(hay==null||!hay.inWeb()))WebVisits.save(Browser.this,u,v.getTitle());
                 if(v==web&&drivePlayer&&!tapped){tapped=true;v.postDelayed(Browser.this::tap,2500);}
                 if(v==web && filter) shield.setText("Chặn • "+count.get());
             }
