@@ -32,18 +32,22 @@ VELA_SMOKE="$abi" gradle --no-daemon :app:assembleRelease
 apk=$(ls app/build/outputs/apk/release/*.apk | head -1)
 
 (yes || true) | "$sdk" emulator platform-tools "$image" > /tmp/sdk-emu.log || { tail -20 /tmp/sdk-emu.log; exit 1; }
+# avdmanager and the emulator must agree on where the virtual device lives.
+export ANDROID_AVD_HOME="$HOME/.android/avd"
+mkdir -p "$ANDROID_AVD_HOME"
 echo no | "$avd" create avd -n tv -k "$image" -d tv_1080p --force
 export PATH="$ANDROID_HOME/platform-tools:$PATH"
 "$ANDROID_HOME/emulator/emulator" -avd tv -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > /tmp/emulator.log 2>&1 &
 emu=$!
 trap 'kill $emu 2>/dev/null || true' EXIT
-timeout 600 adb wait-for-device
+booted=''
 for i in $(seq 1 120); do
-  [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break
-  kill -0 $emu 2>/dev/null || { tail -30 /tmp/emulator.log; exit 1; }
+  booted=$(timeout 10 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)
+  [ "$booted" = 1 ] && break
+  kill -0 $emu 2>/dev/null || break
   sleep 5
 done
-[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] || { tail -30 /tmp/emulator.log; exit 1; }
+[ "$booted" = 1 ] || { echo 'The emulator did not start:'; "$ANDROID_HOME/emulator/emulator" -accel-check || true; tail -60 /tmp/emulator.log; exit 1; }
 for s in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $s 0; done
 sleep 20
 python3 tests/smoke.py "$apk"
