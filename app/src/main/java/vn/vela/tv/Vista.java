@@ -27,14 +27,6 @@ final class Vista extends LinearLayout {
         Ui.open(actions);
         LayoutParams p=new LayoutParams(-1,dp(40));p.topMargin=dp(10);addView(actions,p);
         accent(recent);actions.addView(recent,new LayoutParams(-2,-1));
-        Button dubbed=new Button(b);dubbed.setText("Phim Thuyết Minh");dubbed.setTextSize(14);
-        Ui.card(dubbed,Ui.RAISED,Ui.GOLD);
-        dubbed.setOnClickListener(v->b.hay().menu());
-        LayoutParams film=new LayoutParams(-2,-1);film.leftMargin=dp(12);
-        actions.addView(dubbed,film);
-        Button drive=new Button(b);drive.setText("Drive gốc");drive.setTextSize(14);
-        Ui.card(drive,Ui.RAISED,Ui.GOLD);drive.setOnClickListener(v->b.driveOriginal());
-        LayoutParams file=new LayoutParams(-2,-1);file.leftMargin=dp(12);actions.addView(drive,file);
     }
     TextView line(String text,int size,int color){
         TextView t=new TextView(owner);t.setText(text);t.setTextSize(size);t.setTextColor(color);
@@ -49,7 +41,7 @@ final class Vista extends LinearLayout {
         progress=e==null||e.duration<=0?0:Math.min(1f,(float)e.pos/e.duration);invalidate();
         kicker.setText(e==null?"XIN CHÀO":"XEM TIẾP");
         title.setText(e==null?"Tối nay xem gì?":e.title);
-        desc.setText(e==null?"Mở truyền hình, kho phim hoặc dán liên kết video.":"Đã xem "+Quick.clock(e.pos)+(e.duration>e.pos?"   ·   còn "+Quick.clock(e.duration-e.pos):""));
+        desc.setText(e==null?"Mở truyền hình, tab Phim hoặc dán liên kết video.":"Đã xem "+Quick.clock(e.pos)+(e.duration>e.pos?"   ·   còn "+Quick.clock(e.duration-e.pos):""));
         recent.setText(e==null?"＋  Dán liên kết":"▶   Phát");
         recent.setOnClickListener(v->{if(last==null)owner.pasteLink();else History.ask(owner,last,pos->owner.replay(last,pos));});
     }

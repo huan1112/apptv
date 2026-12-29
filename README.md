@@ -2,7 +2,7 @@
 
 ## Mới
 
-- **Cài đặt** nằm ở trang chủ, gom theo nhóm: Phát video, Kho phim, Truyền hình, Điện thoại và sao lưu, Trình duyệt. Nút **Kho phim** mở cả các bộ lọc 4K, HDR, Remux, Đã xem.
+- **Cài đặt** nằm ở trang chủ, gom theo nhóm: Phát video, Kho phim, Truyền hình, Điện thoại và sao lưu, Trình duyệt. Trang chủ có hai tab: **Trang chủ** (xem tiếp, truyền hình, yêu thích) và **Phim**; trong tab Phim, nút **Bộ sưu tập** mở các bộ lọc 4K, HDR, Remux, Đã xem.
 - **☰ → Báo lỗi**: 20 lần lỗi gần nhất kèm phiên bản, chụp ảnh gửi đi là đủ. Địa chỉ chỉ ghi tên máy chủ.
 - **Sao lưu**: Cài đặt → Điện thoại và sao lưu → quét QR, tải tệp về điện thoại; chọn lại tệp đó để khôi phục sau khi cài lại.
 - Có bản mới thì hiện nút **⬆ Bản …** cạnh ☰ (hỏi GitHub tối đa 6 giờ một lần).

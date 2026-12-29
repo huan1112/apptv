@@ -31,6 +31,9 @@ public final class Browser extends Activity {
     private FrameLayout root;
     private Vista hint;
     private ScrollView home;
+    private LinearLayout main,films;
+    private Button homeTab,filmTab;
+    private boolean onFilms;
     Shelf shelf;Lounge lounge;Watch watch;
     private Button shield,mouse;
     private Pointer pointer;
@@ -120,6 +123,16 @@ public final class Browser extends Activity {
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(74),1);p.leftMargin=quick.getChildCount()==1?0:dp(10);
         b.setLayoutParams(p);return b;
     }
+    private LinearLayout column(){LinearLayout v=new LinearLayout(this);v.setOrientation(LinearLayout.VERTICAL);return v;}
+    private void showTab(boolean film){
+        onFilms=film;
+        main.setVisibility(film?View.GONE:View.VISIBLE);films.setVisibility(film?View.VISIBLE:View.GONE);
+        mark(homeTab,!film);mark(filmTab,film);home.scrollTo(0,0);
+        // The list of new films is only fetched while its tab is on screen.
+        if(film)latest.start();else latest.stop();
+    }
+    private void mark(Button tab,boolean on){Ui.card(tab,on?Ui.GOLD:Ui.PANEL,on?Ui.INK:Ui.TEXT);}
+    @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);out.putBoolean("films",onFilms);}
     private TextView heading(LinearLayout home,String text){
         TextView t=Ui.text(this,text,13,Ui.MUTED,Ui.MEDIUM);t.setPadding(dp(20),dp(8),0,0);home.addView(t,new LinearLayout.LayoutParams(-1,-2));return t;
     }
@@ -144,7 +157,6 @@ public final class Browser extends Activity {
         bar.addView(address,new LinearLayout.LayoutParams(0,dp(44),1));
         Button mic=button("Mic",this::dictate);mic.setContentDescription("Nhập giọng nói tiếng Việt");
         button("Tìm",()->navigate(false));
-        button("Phim + TV",()->new Discover(this).ask(address.getText().toString().contains("://")?"":address.getText().toString()));
         Vista.accent(button("▶  Phát",()->navigate(true)));
         shield=button("Chặn • Bật",()->{
             filter=!filter; shield.setText(filter?"Chặn • Bật":"Chặn • Tắt");
@@ -160,26 +172,40 @@ public final class Browser extends Activity {
         clock.setTextColor(Ui.TEXT);clock.setTypeface(Ui.LIGHT);clock.setPadding(dp(16),0,dp(2),0);bar.addView(clock);
         hint=new Vista(this);
         home=new ScrollView(this);home.setVerticalScrollBarEnabled(false);home.setFillViewport(true);
-        LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);Ui.open(home,body);
+        LinearLayout body=column();Ui.open(home,body);
         home.addView(body);stack.addView(home,new LinearLayout.LayoutParams(-1,0,1));
+        LinearLayout saved=bar;
+        // Two tabs: everyday things on the first, everything about films on the second.
+        LinearLayout tabs=new LinearLayout(this);tabs.setPadding(dp(10),dp(4),dp(18),dp(2));Ui.open(tabs);body.addView(tabs,new LinearLayout.LayoutParams(-1,-2));
+        bar=tabs;
+        homeTab=button("Trang chủ",()->showTab(false));
+        filmTab=button("Phim",()->showTab(true));
+        main=column();films=column();Ui.open(main,films);
+        body.addView(main,new LinearLayout.LayoutParams(-1,-2));body.addView(films,new LinearLayout.LayoutParams(-1,-2));
         LinearLayout.LayoutParams hero=new LinearLayout.LayoutParams(-1,dp(142));
-        hero.setMargins(dp(18),dp(6),dp(18),dp(10));body.addView(hint,hero);
-        quick=new LinearLayout(this);quick.setPadding(dp(18),dp(4),dp(18),dp(4));Ui.open(quick);body.addView(quick,new LinearLayout.LayoutParams(-1,-2));
-        LinearLayout saved=bar;bar=quick;
+        hero.setMargins(dp(18),dp(8),dp(18),dp(12));main.addView(hint,hero);
+        quick=new LinearLayout(this);quick.setPadding(dp(18),dp(4),dp(18),dp(10));Ui.open(quick);main.addView(quick,new LinearLayout.LayoutParams(-1,-2));
+        bar=quick;
         nav("Truyền hình",R.drawable.ic_tv,()->startActivity(new Intent(this,LiveTV.class)));
-        nav("Kho phim",R.drawable.ic_film,()->Menus.films(this));
         nav("Tài khoản",R.drawable.ic_cloud,()->startActivity(new Intent(this,Cloud.class)));
         nav("Lịch sử",R.drawable.ic_clock,()->WebVisits.menu(this));
         nav("Đã ghim",R.drawable.ic_star,()->Quick.pins(this,address.getText().toString()));
         nav("Cài đặt",R.drawable.ic_settings,()->Menus.settings(this));
-        TextView newLabel=heading(body,"Phim Thuyết Minh  ·  Mới cập nhật");
+        TextView w=heading(main,"Tiếp tục xem");watch=new Watch(this);watch.label=w;main.addView(watch,new LinearLayout.LayoutParams(-1,-2));
+        TextView a=heading(main,"Truyền hình và yêu thích");lounge=new Lounge(this);lounge.label=a;main.addView(lounge,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout actions=new LinearLayout(this);actions.setPadding(dp(10),dp(8),dp(18),dp(10));Ui.open(actions);films.addView(actions,new LinearLayout.LayoutParams(-1,-2));
+        bar=actions;
+        button("Tìm phim + TV",()->new Discover(this).ask(""));
+        button("Phim Thuyết Minh",()->hay().menu());
+        button("Bộ sưu tập",()->Menus.films(this));
+        button("Drive gốc",this::driveOriginal);
+        TextView newLabel=heading(films,"Phim Thuyết Minh  ·  Mới cập nhật");
         newLabel.setTextSize(17);newLabel.setTextColor(Ui.TEXT);
-        latest=new NewDubbed(this,newLabel);body.addView(latest,new LinearLayout.LayoutParams(-1,-2));
-        TextView w=heading(body,"Tiếp tục xem");watch=new Watch(this);watch.label=w;body.addView(watch,new LinearLayout.LayoutParams(-1,-2));
-        TextView a=heading(body,"Truyền hình và yêu thích");lounge=new Lounge(this);lounge.label=a;body.addView(lounge,new LinearLayout.LayoutParams(-1,-2));
-        heading(body,"Kênh phim thuyết minh");body.addView(new Dubbed(this),new LinearLayout.LayoutParams(-1,-2));
-        TextView b=heading(body,"Thư mục phim");shelf=new Shelf(this);shelf.label=b;body.addView(shelf,new LinearLayout.LayoutParams(-1,-2));
-        bar=saved;
+        latest=new NewDubbed(this,newLabel);films.addView(latest,new LinearLayout.LayoutParams(-1,-2));
+        heading(films,"Kênh phim thuyết minh");films.addView(new Dubbed(this),new LinearLayout.LayoutParams(-1,-2));
+        TextView b=heading(films,"Thư mục phim");shelf=new Shelf(this);shelf.label=b;films.addView(shelf,new LinearLayout.LayoutParams(-1,-2));
+        onFilms=state!=null&&state.getBoolean("films");
+        bar=saved;showTab(onFilms);
         pointer=new Pointer(this);root.addView(pointer,new FrameLayout.LayoutParams(-1,-1));
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN|WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         home();
@@ -337,7 +363,7 @@ public final class Browser extends Activity {
         shelf.visible=true;shelf.refresh();lounge.refresh();watch.refresh();
         home.setVisibility(View.VISIBLE);latest.start();home.scrollTo(0,0);shield.setVisibility(View.GONE);
         hint.refresh();
-        address.setText("");quick.getChildAt(0).requestFocus();
+        address.setText("");(onFilms?filmTab:quick.getChildAt(0)).requestFocus();
     }
     private void navigate(boolean force){
         String raw=address.getText().toString().trim();
@@ -480,6 +506,7 @@ public final class Browser extends Activity {
             }else home();
         }else if(address.length()!=0){
             address.setText("");address.requestFocus();lastBack=-5000;
+        }else if(onFilms){showTab(false);homeTab.requestFocus();
         }else{
             long now=android.os.SystemClock.elapsedRealtime();
             if(now-lastBack<2200)super.onBackPressed();
