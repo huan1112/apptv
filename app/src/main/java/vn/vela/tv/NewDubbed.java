@@ -34,7 +34,7 @@ final class NewDubbed extends HorizontalScrollView {
     }
     private void refresh(){
         if(!Updates.foreground||!isShown()||request!=null)return;
-        long age=System.currentTimeMillis()-prefs.getLong("time",0);
+        long age=System.currentTimeMillis()-prefs.getLong("art_v2_time",0);
         if(age>=0&&age<HayShelf.PERIOD&&!shown.equals("[]")){
             postDelayed(tick,HayShelf.PERIOD-age);return;
         }
@@ -60,7 +60,7 @@ final class NewDubbed extends HorizontalScrollView {
                 label.setText(TITLE+(shown.equals("[]")?"  ·  Chưa tải được":"  ·  Đã lưu"));
                 postDelayed(tick,120000);return;
             }
-            prefs.edit().putString("cards",data).putLong("time",System.currentTimeMillis()).apply();
+            prefs.edit().putString("cards",data).putLong("art_v2_time",System.currentTimeMillis()).apply();
             display(data);label.setText(TITLE);postDelayed(tick,HayShelf.PERIOD);
         });
     }

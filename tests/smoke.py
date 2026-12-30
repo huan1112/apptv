@@ -167,4 +167,47 @@ tap('☰', 'menu')
 tap('Báo lỗi', 'error screen after playback')
 shot('bao-loi-sau-phat')
 
+# Optional live regression. Only this known multi-server title, when still on
+# the rail. A remote site outage must not be counted as a decoded frame.
+home('film mirrors')
+tap('Phim', 'film mirrors')
+time.sleep(5)
+title = 'Phó Sơn Hải'
+at = find(title)
+if at:
+    adb('shell', 'input', 'tap', str(at[0]), str(at[1]))
+    time.sleep(22)
+    healthy('film mirrors')
+    text = ' '.join(n.get('text', '') for n in nodes())
+    if 'Chưa tìm thấy luồng' in text or 'Chưa thể phát' in text:
+        print('WARNING: catalog sample could not start', 'switch available:', 'Đổi nguồn' in text)
+    else:
+        adb('shell', 'input', 'keyevent', 'KEYCODE_INFO')
+        time.sleep(2)
+        report = ' '.join(n.get('text', '') for n in nodes())
+        first = re.search(r'Khung đầu\s+(\d+) ms', report)
+        if first and 'Nguồn phát' in report:
+            print('PASS film first frame (ms):', first.group(1))
+            back()
+            adb('shell', 'input', 'keyevent', 'KEYCODE_MEDIA_FAST_FORWARD')
+            time.sleep(6)
+            adb('shell', 'input', 'keyevent', 'KEYCODE_INFO')
+            time.sleep(2)
+            report = ' '.join(n.get('text', '') for n in nodes())
+            seek = re.search(r'Tua gần nhất\s+(\d+) ms', report)
+            print('Film seek (ms):', seek.group(1) if seek else 'unverified')
+            back(2)
+            home('film resume')
+            time.sleep(4)
+            shot('tiep-tuc-xem')
+            resume = find(title)
+            if resume:
+                adb('shell', 'input', 'tap', str(resume[0]), str(resume[1]))
+                time.sleep(3)
+                print('Film resume prompt:', bool(find('Xem tiếp')))
+        else:
+            print('WARNING: catalog sample first frame unverified')
+    healthy('film sample')
+else:
+    print('SKIP film sample: title absent from rail')
 print(f'PASS smoke: {count} screens, no crash')

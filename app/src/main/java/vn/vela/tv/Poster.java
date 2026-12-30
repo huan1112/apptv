@@ -26,6 +26,12 @@ final class Poster extends LinearLayout {
     }
     /** For rails, where each card takes the focus itself. */
     Poster alone(){setFocusable(true);setClickable(true);Ui.lift(this);return this;}
+    // Offline channel tiles need no network artwork or additional bitmaps.
+    void channel(String name,String label,int color){
+        show(name,label,0);
+        kind.setTextSize(20);kind.setTextColor(0xfff6f8fc);kind.setTypeface(Ui.MEDIUM);
+        frame.setBackground(Ui.box(getContext(),color,0,10));
+    }
     void show(String name,String mark,float part){
         title.setText(name);progress=part;setContentDescription(name);
         // A film without a cover shows its name where the picture would be; a loaded cover hides it.

@@ -100,7 +100,7 @@ final class HayShelf {
             for(int i=0;i<PATH.length;i++)render(i,prefs.getString(PATH[i],"[]"));
             for(int i=0;i<PATH.length&&hay.alive(seq);i++){
                 String key=PATH[i],old=prefs.getString(key,"[]");
-                long age=System.currentTimeMillis()-prefs.getLong(key+".time",0);
+                long age=System.currentTimeMillis()-prefs.getLong(key+".art_v2_time",0);
                 if(!force&&age>=0&&age<PERIOD&&!old.equals("[]"))continue;
                 try{
                     List<Film> fresh=films(hay.read(seq,ROOT+key));
@@ -111,7 +111,7 @@ final class HayShelf {
                     String merged=Core.shelf(data.toString());
                     if(merged.equals("[]"))throw new java.io.IOException();
                     if(!hay.alive(seq))return;
-                    prefs.edit().putString(key,merged).putLong(key+".time",System.currentTimeMillis()).apply();
+                    prefs.edit().putString(key,merged).putLong(key+".art_v2_time",System.currentTimeMillis()).apply();
                     if(!old.equals(merged))render(i,merged);
                 }catch(Exception e){failed++;}
             }

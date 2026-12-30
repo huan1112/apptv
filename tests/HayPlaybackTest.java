@@ -35,6 +35,15 @@ public class HayPlaybackTest {
         assertEquals(src,stream("<iframe src='https://player.phimapi.com/player/?url="+src+"'></iframe>"));
         assertEquals("",Core.episodeExcept("{}","fixture","tap-1",1,2025,src));
     }
+    @Test public void postersOnNewReleaseRail(){
+        for(String host:new String[]{"vsmov.com","team.vsmov.com","img.nguonc.com","phimimg.com"}){
+            String url="https://"+host+"/storage/images/fixture.jpg";
+            assertEquals(url,films("<a href='/phim/o' title='O'><img src='"+url+"'></a>").get(0).pic);
+        }
+        for(String bad:new String[]{"vsmov.com.evil.org","unknown.vsmov.com","vsmov.com@bad.org","img.nguonc.com.example.org"}){
+            assertNull(films("<a href='/phim/o' title='O'><img src='https://"+bad+"/x.jpg'></a>").get(0).pic);
+        }
+    }
     @Test public void alternatePoster(){
         String html="<meta property='og:image' content='//team.vsmov.com/bad.jpg'>"+
             "<meta name='twitter:image' content='https://phimimg.com.invalid/ad.jpg'>"+

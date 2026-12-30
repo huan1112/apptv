@@ -51,7 +51,7 @@ final class HayFeed {
             if(field.endsWith("srcset"))src=src.split("[,\\s]",2)[0];
             if(src.startsWith("//"))src="https:"+src;
             else if(src.startsWith("/"))src=ROOT+src;
-            if(src.matches("https://(?:team\\.vsmov\\.com|tvhay\\.buzz|phimimg\\.com|img\\.phimapi\\.com)/[^\\s]{1,512}"))return src;
+            if(src.matches("https://(?:(?:team\\.)?vsmov\\.com|img\\.nguonc\\.com|tvhay\\.buzz|phimimg\\.com|img\\.phimapi\\.com)/[^\\s]{1,512}"))return src;
         }
         return null;
     }
