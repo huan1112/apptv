@@ -30,12 +30,18 @@ final class HayFeed {
         return v.contains("thuyết minh")?1:v.contains("lồng tiếng")?2:0;
     }
     static String track(int lang){return lang==1?"Thuyết minh":lang==2?"Lồng tiếng":"Bản phát";}
-    static String stream(String html){
+    private static final Pattern PLAYER=Pattern.compile(
+        "https://(?:embed13\\.streamc\\.xyz/embed\\.php\\?hash=[a-fA-F0-9]{32}|v2\\.streamvsmov\\.com/video/[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12})");
+    static boolean playerUrl(String url){return url!=null&&PLAYER.matcher(url).matches();}
+    static String stream(String html){return stream(html,null);}
+    static String stream(String html,List<String> players){
         Document doc=Jsoup.parse(html,ROOT+"/");
         for(Element el:doc.select("iframe[src],iframe[data-src],iframe[data-lazy-src],video[src],video source[src]")){
             for(String field:new String[]{"data-src","data-lazy-src","src"}){
                 if(!el.hasAttr(field))continue;
                 String src=el.absUrl(field);
+                if(players!=null&&el.tagName().equals("iframe")&&playerUrl(src)&&!players.contains(src)&&players.size()<4)
+                    players.add(src);
                 String result=el.tagName().equals("iframe")?Core.hayFrame(src):
                     Core.hayFrame(okhttp3.HttpUrl.get("https://player.phimapi.com/player/").newBuilder().addQueryParameter("url",src).build().toString());
                 if(!result.isEmpty())return result;

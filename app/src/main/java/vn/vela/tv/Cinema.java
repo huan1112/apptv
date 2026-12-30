@@ -174,6 +174,15 @@ public final class Cinema extends Activity {
         player.setTrackSelectionParameters(t.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT,!off).build());
         Quick.say(this,off?"Bật phụ đề nếu có":"Đã tắt phụ đề");
     }
+    private static boolean gone(Throwable e){
+        for(Throwable cause=e;cause!=null;cause=cause.getCause()){
+            if(cause instanceof androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException){
+                int code=((androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)cause).responseCode;
+                return code==404||code==410;
+            }
+        }
+        return false;
+    }
     private boolean expired(Throwable e){
         for(Throwable t=e;t!=null;t=t.getCause()){
             if(t instanceof androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException){
@@ -389,6 +398,11 @@ public final class Cinema extends Activity {
                 ErrorLog.add(Cinema.this,"Phim",name()+explain(e)+"  ["+e.errorCode+" · "+root.getClass().getSimpleName()+"]  "+getIntent().getData());
                 if(e.errorCode>=3000 && e.errorCode<6000){offerVlc();return;}
                 long mark=firstFrame==0?position:player.getCurrentPosition();
+                if(firstFrame==0&&!getIntent().getBooleanExtra("hayRetried",false)&&
+                    HayFeed.saved(getIntent().getStringExtra("historyLink"))!=null&&gone(e)){
+                    switching=true;
+                    setResult(RESULT_OK,new Intent().putExtra("position",mark));finish();return;
+                }
                 if(!cloud()&&drive&&getIntent().hasExtra("historyLink")&&firstFrame>0&&!explain(e).contains("429")&&!explain(e).contains("hết lượt tải")&&!getIntent().getBooleanExtra("renewed",false)&&expired(e)){
                     switching=true;Quick.say(Cinema.this,"Đang lấy lại liên kết Drive…");
                     setResult(RESULT_FIRST_USER,new Intent().putExtra("position",mark).putExtra("autoRenew",true)

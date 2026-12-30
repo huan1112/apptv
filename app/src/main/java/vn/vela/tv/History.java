@@ -65,10 +65,13 @@ final class History {
     static void save(Activity a,long pos,long duration,boolean ended){
         if(!Quick.settings(a).getBoolean("remember",true))return;
         Intent i=a.getIntent();String url=i.getStringExtra("historyLink");
-        if(url==null || (!ended && pos<1000))return;
+        save(a,url,i.getStringExtra("historyTitle"),pos,duration,ended);
+    }
+    static void save(Activity a,String url,String title,long pos,long duration,boolean ended){
+        if(!Quick.settings(a).getBoolean("remember",true)||url==null||(!ended&&pos<1000))return;
         long point=ended || (duration>0 && duration-pos<Math.min(8000,duration/20))?0:pos;
         List<Entry> list=read(a);
-        update(list,new Entry(url,i.getStringExtra("historyTitle"),point,Math.max(0,duration)));
+        update(list,new Entry(url,title,point,Math.max(0,duration)));
         write(a,list);
     }
     /** Picking a film plays it: carry on where it stopped. The player menu has "Xem từ đầu". */

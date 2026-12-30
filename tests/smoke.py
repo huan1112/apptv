@@ -176,7 +176,7 @@ title = 'Phó Sơn Hải'
 at = find(title)
 if at:
     adb('shell', 'input', 'tap', str(at[0]), str(at[1]))
-    time.sleep(22)
+    time.sleep(44)
     healthy('film mirrors')
     text = ' '.join(n.get('text', '') for n in nodes())
     def reason(message):
@@ -199,9 +199,12 @@ if at:
         time.sleep(2)
         report = ' '.join(n.get('text', '') for n in nodes())
         first = re.search(r'Khung đầu\s+(\d+) ms', report)
+        embedded = 'Nguồn phát nhúng' in report
         if first and 'Nguồn phát' in report:
             print('PASS film first frame (ms):', first.group(1))
-            back()
+            print('Embedded player:', embedded)
+            if not embedded:
+                back()
             adb('shell', 'input', 'keyevent', 'KEYCODE_MEDIA_FAST_FORWARD')
             time.sleep(6)
             adb('shell', 'input', 'keyevent', 'KEYCODE_INFO')
@@ -209,7 +212,7 @@ if at:
             report = ' '.join(n.get('text', '') for n in nodes())
             seek = re.search(r'Tua gần nhất\s+(\d+) ms', report)
             print('Film seek (ms):', seek.group(1) if seek else 'unverified')
-            back(2)
+            back(1 if embedded else 2)
             home('film resume')
             time.sleep(4)
             shot('tiep-tuc-xem')
@@ -219,7 +222,7 @@ if at:
                 time.sleep(3)
                 print('Film resume prompt:', bool(find('Xem tiếp')))
         else:
-            print('WARNING: catalog sample first frame unverified')
+            print('WARNING: catalog sample first frame unverified', 'embedded:', embedded, reason(report))
     healthy('film sample')
 else:
     print('SKIP film sample: title absent from rail')

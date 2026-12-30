@@ -29,6 +29,17 @@ public class HayPlaybackTest {
         assertEquals(1,mirrors(all.get(all.size()-1),all).size());
         assertEquals(1,mirrors(saved(ROOT+"/xem/other/tap-1?sv=0"),all).size());
     }
+    @Test public void publicPlayersStaySeparateFromManifests(){
+        String frame="https://embed13.streamc.xyz/embed.php?hash=0123456789abcdef0123456789abcdef";
+        String other="https://v2.streamvsmov.com/video/11111111-bbbb-cccc-aaaa-123456789abc";
+        List<String> collected=new ArrayList<>();
+        assertEquals("",stream("<iframe src='"+frame+"'></iframe><iframe data-src='"+other+"'></iframe>",collected));
+        assertEquals(Arrays.asList(frame,other),collected);
+        assertFalse(playerUrl(frame+"&next=evil"));
+        assertFalse(playerUrl(frame.replace("streamc.xyz","streamc.xyz.invalid")));
+        assertFalse(playerUrl(other.replace("https","http")));
+        assertFalse(playerUrl(other+"/new"));
+    }
     @Test public void embeddedAndFallback(){
         assertEquals("",stream("<iframe src='https://example.org/embed.php?hash=123'></iframe>"));
         String src="https://a.kvp1226.com/fixture/index.m3u8";

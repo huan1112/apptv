@@ -21,6 +21,10 @@ final class TvHay {
     private Runnable back;
     private boolean openedWeb;
     private android.webkit.WebView probe;
+    private FilmFrame frame;
+    private boolean retried;
+    void pauseFrame(){if(frame!=null)frame.pause();}
+    void resumeFrame(){if(frame!=null)frame.resume();}
     void leftWeb(){openedWeb=false;}
     private void stopProbe(){
         android.webkit.WebView old=probe;probe=null;
@@ -29,6 +33,7 @@ final class TvHay {
     TvHay(Browser owner){b=owner;}
     void cancel(){
         generation++;stopProbe();
+        if(frame!=null){frame.close();frame=null;}
         Call c=current;if(c!=null)c.cancel();
         if(dialog!=null){dialog.dismiss();dialog=null;}
     }
@@ -216,6 +221,7 @@ final class TvHay {
         play(film,ep,up,-1,options,html,"");
     }
     void attach(android.content.Intent intent,String page){
+        if(another!=null&&retried)intent.putExtra("hayRetried",true);
         if(upcoming!=null&&playingPage.equals(page))intent.putExtra("next",upcoming.href).putExtra("nextName",upcoming.title());
     }
     boolean advance(String page){
@@ -234,6 +240,7 @@ final class TvHay {
     private interface Retry {void run(long mark);}
     private Retry another;
     private void play(Film film,Episode ep,Runnable up,long pos,List<Episode> known,String initial,String avoid){
+        retried=!avoid.isEmpty();
         String title=film.name+(ep.part.equals("full")||pos>=0?"":" · "+ep.title());
         fetch("Đang mở "+title,ep.href,up,n->{
             String html=initial;
@@ -244,6 +251,7 @@ final class TvHay {
             Episode chosen=candidates.get(0);
             String direct="";
             List<Episode> dynamic=new ArrayList<>();
+            List<String> frames=new CopyOnWriteArrayList<>();
             long deadline=android.os.SystemClock.elapsedRealtime()+14000;
             for(Episode candidate:candidates){
                 if(!alive(n))return;
@@ -252,7 +260,7 @@ final class TvHay {
                 if(!candidate.href.equals(ep.href)){
                     try{page=read(n,candidate.href);}catch(java.io.IOException ignored){continue;}
                 }
-                String src=HayFeed.stream(page);
+                String src=HayFeed.stream(page,frames);
                 if(!src.isEmpty()){
                     if(!src.equals(avoid)){direct=src;break;}
                 }else dynamic.add(candidate);
@@ -276,7 +284,8 @@ final class TvHay {
                         advanceAction=()->series(film,available,next,up);
                     }
                 }
-                if(source.isEmpty())resolvePlayer(n,film,ep,title,up,pos,dynamic,avoid);
+                if(source.isEmpty()&&!avoid.isEmpty()&&!frames.isEmpty())embedded(film,ep,title,up,pos,frames);
+                else if(source.isEmpty())resolvePlayer(n,film,ep,title,up,pos,dynamic,avoid,frames);
                 else launch(source,film,ep,title,up,pos);
             });
         });
@@ -287,12 +296,34 @@ final class TvHay {
         another=mark->play(new Film(film.id,title,film.pic,film.year,film.lang),ep,up,Math.max(0,mark),Collections.emptyList(),"",src);
         b.hayLaunch(src,ep.href,title,pos);
     }
+    private void embedded(Film film,Episode ep,String title,Runnable up,long pos,List<String> frames){
+        cancel();leftWeb();another=null;back=null;
+        int seq=generation;
+        History.Start start=mark->{
+            if(!alive(seq))return;
+            try{
+                frame=new FilmFrame(b,frames,title,ep.href,mark,()->{
+                    cancel();b.updateHome();up.run();
+                },()->{
+                    cancel();b.updateHome();episodesFor(film,up);
+                });
+                frame.open();
+            }catch(RuntimeException error){
+                cancel();Quick.say(b,"Không mở được trình phát nhúng trên TV này");up.run();
+            }
+        };
+        if(pos<0&&Quick.settings(b).getBoolean("remember",true)){
+            for(History.Entry h:History.read(b))if(ep.href.equals(h.link)){History.ask(b,h,start);return;}
+        }
+        start.run(Math.max(0,pos));
+    }
     // A dynamic episode can insert its player after the initial response.
     // Keep the progress dialog in front. No views, popup windows or JS bridges are exposed.
-    private void resolvePlayer(int n,Film film,Episode ep,String title,Runnable up,long pos,List<Episode> dynamic,String avoid){
+    private void resolvePlayer(int n,Film film,Episode ep,String title,Runnable up,long pos,List<Episode> dynamic,String avoid,List<String> frames){
         if(!alive(n))return;
         Runnable failed=()->{
             if(!alive(n))return;
+            if(!frames.isEmpty()&&Updates.foreground){embedded(film,ep,title,up,pos,frames);return;}
             ErrorLog.add(b,"Kho phim",title+": chưa tìm thấy luồng video");
             show(new AlertDialog.Builder(b).setTitle("Chưa tìm thấy luồng video")
                 .setMessage(title+"\nChọn máy chủ khác hoặc thử lại sau.")
@@ -315,6 +346,7 @@ final class TvHay {
                 }
                 @Override public android.webkit.WebResourceResponse shouldInterceptRequest(android.webkit.WebView view,android.webkit.WebResourceRequest req){
                     String url=req.getUrl().toString();
+                    if(!req.isForMainFrame()&&playerUrl(url)&&frames.size()<4&&!frames.contains(url))frames.add(url);
                     if(!req.isForMainFrame()&&url.startsWith("https://player.phimapi.com/")){
                         String src=Core.hayFrame(url);
                         if(!src.isEmpty()&&!src.equals(avoid))post(n,()->{if(probe==v&&dialog!=null&&dialog.isShowing()&&Updates.foreground)launch(src,film,ep,title,up,pos);});

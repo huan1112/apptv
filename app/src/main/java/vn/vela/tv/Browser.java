@@ -517,7 +517,7 @@ public final class Browser extends Activity {
         super.onTrimMemory(level);
         if(level>=TRIM_MEMORY_RUNNING_LOW){hosts.clear();Art.trim();if(web!=null)web.clearCache(false);}
     }
-    @Override protected void onPause(){latest.stop();Remote.leave(this);Updates.foreground=false;if(web!=null){web.onPause();if(playing)web.pauseTimers();}super.onPause();}
-    @Override protected void onResume(){super.onResume();Remote.enter(this);Updates.foreground=true;latest.start();updates.resume();updates.peek();updateHome();if(web!=null){web.resumeTimers();web.onResume();}}
+    @Override protected void onPause(){if(hay!=null)hay.pauseFrame();latest.stop();Remote.leave(this);Updates.foreground=false;if(web!=null){web.onPause();if(playing)web.pauseTimers();}super.onPause();}
+    @Override protected void onResume(){super.onResume();Remote.enter(this);Updates.foreground=true;if(hay!=null)hay.resumeFrame();latest.start();updates.resume();updates.peek();updateHome();if(web!=null){web.resumeTimers();web.onResume();}}
     @Override protected void onDestroy(){if(hay!=null)hay.close();if(bridge!=null)bridge.close();if(index!=null)index.close();if(updates!=null)updates.destroy();if(guest!=null)guest.destroy();if(web!=null){stack.removeView(web);web.destroy();}super.onDestroy();}
 }
