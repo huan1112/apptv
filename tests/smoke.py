@@ -179,8 +179,21 @@ if at:
     time.sleep(22)
     healthy('film mirrors')
     text = ' '.join(n.get('text', '') for n in nodes())
+    def reason(message):
+        # Only numeric codes and fixed categories, never a signed URL or page text.
+        codes = re.findall(r'HTTP [0-9]{3}|[0-9]{4} · [A-Za-z]+Exception', message)
+        tags = [tag for tag in ('HTTPS', 'không tìm thấy máy chủ', 'phản hồi quá chậm', 'trang web thay', 'Chưa tìm thấy luồng') if tag.lower() in message.lower()]
+        return codes + tags
+    if 'Đổi nguồn' in text:
+        print('Film initial error:', reason(text))
+        switch = find('Đổi nguồn')
+        if switch:
+            adb('shell', 'input', 'tap', str(switch[0]), str(switch[1]))
+            time.sleep(28)
+            healthy('film switch')
+            text = ' '.join(n.get('text', '') for n in nodes())
     if 'Chưa tìm thấy luồng' in text or 'Chưa thể phát' in text:
-        print('WARNING: catalog sample could not start', 'switch available:', 'Đổi nguồn' in text)
+        print('WARNING: catalog sample could not start', reason(text))
     else:
         adb('shell', 'input', 'keyevent', 'KEYCODE_INFO')
         time.sleep(2)

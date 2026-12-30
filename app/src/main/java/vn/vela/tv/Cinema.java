@@ -262,6 +262,8 @@ public final class Cinema extends Activity {
             if(t.getMessage()!=null&&t.getMessage().startsWith(HTML)){
                 String why=t.getMessage().substring(HTML.length());
                 if(why.startsWith("DRIVE "))return why.substring(6);
+                if(HayFeed.saved(getIntent().getStringExtra("historyLink"))!=null)
+                    return "Máy chủ trả về trang web thay cho video. Hãy chọn Đổi nguồn để thử lại đúng tập.";
                 String limit=PublicDrive.limit(why);
                 if(limit!=null)return limit;
                 return "Máy chủ trả về trang web thay cho video"+(why.isEmpty()?"":" ("+why+")")+". Thử Trình phát Drive hoặc lấy lại liên kết.";
@@ -420,7 +422,10 @@ public final class Cinema extends Activity {
                 error.setOnCancelListener(d->finish());
             }
         });
-        player.setMediaItem(MediaItem.fromUri(getIntent().getData()));
+        MediaItem item=MediaItem.fromUri(getIntent().getData());
+        if(HayFeed.saved(getIntent().getStringExtra("historyLink"))!=null)
+            item=item.buildUpon().setMimeType(MimeTypes.APPLICATION_M3U8).build();
+        player.setMediaItem(item);
         if(position>0)player.seekTo(position);
         opened=android.os.SystemClock.elapsedRealtime();player.prepare();player.setPlayWhenReady(resume);
     }
