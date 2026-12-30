@@ -37,6 +37,9 @@ export ANDROID_AVD_HOME="$HOME/.android/avd"
 mkdir -p "$ANDROID_AVD_HOME"
 echo no | "$avd" create avd -n tv -k "$image" -d tv_1080p --force
 export PATH="$ANDROID_HOME/platform-tools:$PATH"
+# Let adb initialize its normal key pair before the emulator starts.
+# Racing first adb startup with the emulator can leave a fresh runner unauthorized.
+adb start-server
 "$ANDROID_HOME/emulator/emulator" -avd tv -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > /tmp/emulator.log 2>&1 &
 emu=$!
 trap 'kill $emu 2>/dev/null || true' EXIT
