@@ -20,6 +20,9 @@ fn allowed(raw:&str)->bool{
      (1..=20).any(|n|crate::under(host,&format!("kkphimplayer{n}.com"))))
 }
 pub fn episode(data:&str,id:&str,part:&str,lang:i32,year:i32)->Option<String>{
+    episode_except(data,id,part,lang,year,"")
+}
+pub fn episode_except(data:&str,id:&str,part:&str,lang:i32,year:i32,failed:&str)->Option<String>{
     let v:Value=serde_json::from_str(data).ok()?;
     let movie=&v["movie"];
     if id.is_empty()||part.is_empty()||movie["slug"].as_str()?!=id{return None}
@@ -33,7 +36,7 @@ pub fn episode(data:&str,id:&str,part:&str,lang:i32,year:i32)->Option<String>{
         for row in rows {
             let ep=row["slug"].as_str().filter(|v|!v.is_empty()).or_else(||row["name"].as_str()).unwrap_or("");
             if part_key(ep)!=key{continue}
-            if let Some(url)=row["link_m3u8"].as_str().filter(|s|allowed(s)){return Some(url.to_owned())}
+            if let Some(url)=row["link_m3u8"].as_str().filter(|s|*s!=failed&&allowed(s)){return Some(url.to_owned())}
         }
     }
     None
@@ -45,6 +48,12 @@ mod tests{
     #[test]fn language(){
         assert_eq!(episode(DATA,"fixture","tap-1",1,2025).as_deref(),Some("https://s6.cdn-player.com/one.m3u8?t=123"));
         assert!(episode(DATA,"fixture","tap-1",2,2025).is_none());
+    }
+    #[test]fn other_server_same_episode(){
+        let more=DATA.replace(r#""slug":"tap-01""#,r#""slug":"tap-1","link_m3u8":"https://s6.cdn-player.com/bad.m3u8"},{"slug":"tap-01""#);
+        assert_eq!(episode_except(&more,"fixture","tap-1",1,2025,"https://s6.cdn-player.com/bad.m3u8").as_deref(),
+            Some("https://s6.cdn-player.com/one.m3u8?t=123"));
+        assert!(episode_except(DATA,"fixture","tap-1",1,2025,"https://s6.cdn-player.com/one.m3u8?t=123").is_none());
     }
     #[test]fn exact(){
         for (id,ep,year) in [("other","tap-1",2025),("fixture","tap-10",2025),("fixture","full",2025),("fixture","tap-1",1999)]{

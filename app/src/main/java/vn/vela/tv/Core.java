@@ -11,6 +11,7 @@ final class Core {
     static native String free(String list,String group,String only,boolean home);
     static native String shelf(String rows);
     static native String hayFrame(String url);
+    static native String episodeExcept(String json,String slug,String part,int lang,int year,String failed);
     static native String episode(String json,String slug,String part,int lang,int year);
     static native String catalog(String titles);
     static native int stride(long held);

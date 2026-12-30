@@ -26,7 +26,7 @@ final class Art {
             .callTimeout(20,TimeUnit.SECONDS)
             .addNetworkInterceptor(chain->{
                 Response r=chain.proceed(chain.request());
-                return r.isSuccessful()?r.newBuilder().removeHeader("Pragma").removeHeader("Vary").header("Cache-Control","public, max-age=2592000").build():r;
+                return r.isSuccessful()&&r.header("Content-Type","").toLowerCase(Locale.ROOT).startsWith("image/")?r.newBuilder().removeHeader("Pragma").removeHeader("Vary").header("Cache-Control","public, max-age=2592000").build():r;
             }).build();
         return net;
     }
@@ -60,7 +60,7 @@ final class Art {
         });
     }
     private static Bitmap load(Context c,String url,int width){
-        try(Response r=net(c).newCall(new Request.Builder().url(url).header("User-Agent","VelaTV/1.6").build()).execute()){
+        try(Response r=net(c).newCall(new Request.Builder().url(url).header("Accept","image/webp,image/jpeg,image/png,image/*;q=0.8,*/*;q=0.5").build()).execute()){
             if(!r.isSuccessful())return null;
             byte[] d=Guest.data(r,MAX);
             BitmapFactory.Options o=new BitmapFactory.Options();o.inJustDecodeBounds=true;BitmapFactory.decodeByteArray(d,0,d.length,o);
@@ -75,6 +75,9 @@ final class Art {
     private static String frame(String id,String key){return "https://drive.google.com/thumbnail?id="+id+"&sz=w480"+(key.isEmpty()?"":"&resourcekey="+key);}
     /** A file shows its own frame, a folder the frame of its first film. */
     static void cover(ImageView v,PublicDrive f,Index index){
+        whenVisible(v,()->visibleCover(v,f,index));
+    }
+    private static void whenVisible(ImageView v,Runnable task){
         // Delay the network task until this poster is visible. Recycled rows
         // invalidate pending work by changing the tag.
         Object ticket=new Object();
@@ -82,7 +85,7 @@ final class Art {
         v.post(new Runnable(){
             public void run(){
                 if(v.getTag()!=ticket||!v.isAttachedToWindow())return;
-                if(v.getGlobalVisibleRect(new Rect())){visibleCover(v,f,index);return;}
+                if(v.getGlobalVisibleRect(new Rect())){task.run();return;}
                 android.view.ViewTreeObserver tree=v.getViewTreeObserver();
                 if(!tree.isAlive())return;
                 tree.addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener(){
@@ -90,12 +93,64 @@ final class Art {
                         boolean active=v.getTag()==ticket&&v.isAttachedToWindow();
                         if(active&&!v.getGlobalVisibleRect(new Rect()))return true;
                         if(tree.isAlive())tree.removeOnPreDrawListener(this);
-                        if(active)v.post(()->{if(v.getTag()==ticket)visibleCover(v,f,index);});
+                        if(active)v.post(()->{if(v.getTag()==ticket)task.run();});
                         return true;
                     }
                 });
             }
         });
+    }
+    private static final LruCache<String,Long> misses=new LruCache<>(128);
+    static void film(ImageView v,HayFeed.Film f,int width,Runnable shown){
+        whenVisible(v,()->{
+            Object ticket=v.getTag();
+            Context c=v.getContext().getApplicationContext();
+            pool.execute(()->{
+                if(!canLoad()||ticket!=v.getTag())return;
+                SharedPreferences covers=c.getSharedPreferences("film-art",0);
+                String cached=covers.getString(f.id,"");
+                String main=f.pic==null||f.pic.isEmpty()?cached:f.pic;
+                String key=f.id+"|"+main;
+                Long last=misses.get(key);
+                if(last!=null&&android.os.SystemClock.elapsedRealtime()-last<90000)return;
+                String url=main;
+                Bitmap image=thumbnail(c,url,width);
+                if(image==null&&!cached.equals(main)){
+                    url=cached;image=thumbnail(c,url,width);
+                }
+                if(image==null&&ticket==v.getTag()&&canLoad()){
+                    // Only fetch metadata for a visible card with missing/broken artwork.
+                    try(Response r=TvHay.HTTP.newCall(new Request.Builder().url(f.page()).build()).execute()){
+                        if(r.isSuccessful())url=HayFeed.detailPicture(Guest.text(r,1500000),main);
+                        else url=null;
+                    }catch(IOException|RuntimeException ignored){url=null;}
+                    if(url!=null&&!url.equals(cached)&&ticket==v.getTag()&&canLoad())image=thumbnail(c,url,width);
+                }
+                if(image==null){if(ticket==v.getTag())misses.put(key,android.os.SystemClock.elapsedRealtime());return;}
+                if(!cached.equals(url)){
+                    SharedPreferences.Editor change=covers.edit();
+                    if(cached.isEmpty()){
+                        Map<String,?> all=covers.getAll();
+                        if(all.size()>=300)change.remove(all.keySet().iterator().next());
+                    }
+                    change.putString(f.id,url).apply();
+                }
+                Bitmap ready=image;
+                v.post(()->{
+                    if(ticket!=v.getTag())return;
+                    v.setImageBitmap(ready);
+                    if(shown!=null)shown.run();
+                });
+            });
+        });
+    }
+    private static Bitmap thumbnail(Context c,String url,int width){
+        if(url==null||url.isEmpty())return null;
+        Bitmap hit=memory.get(url);
+        if(hit!=null)return hit;
+        Bitmap image=load(c,url,width);
+        if(image!=null)memory.put(url,image);
+        return image;
     }
     static void visibleCover(ImageView v,PublicDrive f,Index index){
         if(!f.folder){into(v,frame(f.id,f.key),480);return;}

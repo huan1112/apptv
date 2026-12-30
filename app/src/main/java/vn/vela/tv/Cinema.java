@@ -240,6 +240,8 @@ public final class Cinema extends Activity {
         for(Throwable t=failure;t!=null;t=t.getCause()){
             if(t instanceof androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException){
                 int code=((androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)t).responseCode;
+                if(HayFeed.saved(getIntent().getStringExtra("historyLink"))!=null)
+                    return "Nguồn phim trả về HTTP "+code+". Chọn Đổi nguồn để tìm lại đúng tập đang xem.";
                 if(code==403||code==429){
                     byte[] data=((androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)t).responseBody;
                     if(data!=null){
@@ -403,15 +405,18 @@ public final class Cinema extends Activity {
                         player.seekTo(mark);player.prepare();player.setPlayWhenReady(playing);
                     }},wait);return;
                 }
+                boolean hay=HayFeed.saved(getIntent().getStringExtra("historyLink"))!=null;
                 boolean renew=!cloud() && drive && getIntent().hasExtra("historyLink");
                 error=Sheet.show(Cinema.this,"Chưa thể phát video",explain(e)+(mark>0?"\nVị trí xem  ·  "+Quick.clock(mark):"")+"\nVela TV "+Guest.version(Cinema.this),
-                    new String[]{renew?"Kết nối lại":"Thử lại","Thử VLC",cloud()?"Trở về":renew?(Quick.settings(Cinema.this).getBoolean("strict",false)?"Trở về":"Xem trước Drive"):"Mở trang"},
+                    new String[]{renew?"Kết nối lại":"Thử lại","Thử VLC",cloud()?"Trở về":renew?(Quick.settings(Cinema.this).getBoolean("strict",false)?"Trở về":"Xem trước Drive"):hay?"Đổi nguồn":"Mở trang"},
                     ()->{
                         error=null;
                         if(renew){
                             setResult(RESULT_FIRST_USER,new Intent().putExtra("position",mark).putExtra("title",getIntent().getStringExtra("historyTitle")));finish();
                         }else if(player!=null){player.prepare();player.play();}
-                    },()->fallback(),()->{if(!cloud()&&(!renew||!Quick.settings(Cinema.this).getBoolean("strict",false)))setResult(RESULT_OK);finish();});
+                    },()->fallback(),()->{if(hay)setResult(RESULT_OK,new Intent().putExtra("position",mark));
+                        else if(!cloud()&&(!renew||!Quick.settings(Cinema.this).getBoolean("strict",false)))setResult(RESULT_OK);
+                        finish();});
                 error.setOnCancelListener(d->finish());
             }
         });

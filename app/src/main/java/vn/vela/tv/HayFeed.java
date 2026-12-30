@@ -45,13 +45,21 @@ final class HayFeed {
     }
     static String picture(Element image){
         if(image==null)return null;
-        for(String field:new String[]{"data-src","data-original","data-lazy-src","data-srcset","srcset","src"}){
+        for(String field:new String[]{"data-src","data-original","data-lazy-src","data-srcset","srcset","src","content"}){
             String src=image.attr(field).trim();
             if(src.isEmpty())continue;
             if(field.endsWith("srcset"))src=src.split("[,\\s]",2)[0];
             if(src.startsWith("//"))src="https:"+src;
             else if(src.startsWith("/"))src=ROOT+src;
             if(src.matches("https://(?:team\\.vsmov\\.com|tvhay\\.buzz|phimimg\\.com|img\\.phimapi\\.com)/[^\\s]{1,512}"))return src;
+        }
+        return null;
+    }
+    static String detailPicture(String html,String failed){
+        Document doc=Jsoup.parse(html);
+        for(Element tag:doc.select("meta[property=og:image],meta[name=twitter:image],.movie-poster img,.poster img")){
+            String url=picture(tag);
+            if(url!=null&&!url.equals(failed))return url;
         }
         return null;
     }
@@ -85,6 +93,27 @@ final class HayFeed {
         }
         return Core.shelf(cards.toString());
     }
+    // Server 1 may call the same episode tap-1 and server 2 tap-01.
+    // Never coerce specials, decimal parts or a whole movie into numbered episodes.
+    private static String partKey(String part){
+        return part.matches("tap-[0-9]{1,6}")?"tap-"+Integer.parseInt(part.substring(4)):part;
+    }
+    static List<Episode> mirrors(Episode wanted,List<Episode> choices){
+        int lang=wanted.lang;
+        for(Episode option:choices)if(option.href.equals(wanted.href)){
+            if(lang!=0&&option.lang!=lang)return Collections.singletonList(wanted);
+            lang=option.lang;break;
+        }
+        List<Episode> result=new ArrayList<>();
+        result.add(new Episode(wanted.id,wanted.part,wanted.href,wanted.label,lang));
+        if(lang==0)return result;
+        String key=partKey(wanted.part);
+        for(Episode e:choices){
+            if(result.size()==4)break;
+            if(e.lang==lang&&e.id.equals(wanted.id)&&!e.href.equals(wanted.href)&&partKey(e.part).equals(key))result.add(e);
+        }
+        return result;
+    }
     static Episode following(List<Episode> options,Episode current){
         if(!current.part.matches("tap-[0-9]{1,6}"))return null;
         int target=Integer.parseInt(current.part.substring(4))+1;
@@ -106,13 +135,22 @@ final class HayFeed {
         }
         return opening==null?first:opening;
     }
-    static List<Episode> episodes(String html,Film f){
+    static List<Episode> episodes(String html,Film f){return episodes(html,f,false);}
+    static List<Episode> episodes(String html,Film f,boolean preferGroups){
         Map<String,Episode> parts=new LinkedHashMap<>();
-        for(Element a:Jsoup.parse(html).select("a[href]")){
+        Document doc=Jsoup.parse(html);
+        Map<Element,String> labels=new IdentityHashMap<>();
+        Set<String> grouped=new HashSet<>();
+        for(Element a:doc.select("a[href]")){
             String path=local(a.attr("href"));Matcher m=WATCH.matcher(path);
             if(!m.matches()||!m.group(1).equals(f.id))continue;
             Element box=a.closest(".source-container");
-            String label=box==null?"":box.text().split("(?i)(?:\\s+(?:full|tập|\\d+)\\b)",2)[0].trim();
+            if(box!=null)grouped.add(path);
+            String label=box==null?"":labels.computeIfAbsent(box,b->{
+                Element heading=b.clone();
+                heading.select("a[href]").remove();
+                return heading.text().trim();
+            });
             if(label.length()>60)label="";
             int lang=box==null?f.lang:language(label);
             if(label.isEmpty())label=track(lang);
@@ -120,6 +158,7 @@ final class HayFeed {
             if(box!=null||!parts.containsKey(path))parts.put(path,ep);
             if(parts.size()==3000)break;
         }
+        if(preferGroups&&!grouped.isEmpty())parts.keySet().retainAll(grouped);
         return new ArrayList<>(parts.values());
     }
     static Episode saved(String url){

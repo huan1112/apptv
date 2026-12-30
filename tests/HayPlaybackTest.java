@@ -1,0 +1,46 @@
+package vn.vela.tv;
+import java.util.*;
+import org.junit.Test;
+import static org.junit.Assert.*;
+import static vn.vela.tv.HayFeed.*;
+
+public class HayPlaybackTest {
+    private static final Film FILM=new Film("pho-son-hai","Phó Sơn Hải",null,2025,1);
+    private static String group(String label,int server,String... parts){
+        StringBuilder s=new StringBuilder("<div class='source-container'><b>"+label+"</b><div>");
+        for(String p:parts)s.append("<a href='/xem/pho-son-hai/"+p+"?sv="+server+"'>"+p+"</a>");
+        return s.append("</div></div>").toString();
+    }
+    @Test public void sameEpisodeAcrossThreeServers(){
+        String html="<a href='/xem/pho-son-hai/tap-99?sv=9'>Next</a>"+
+            group("THUYẾT MINH #1",0,"tap-1","tap-2")+
+            group("Thuyết Minh #2",1,"tap-01","tap-02","tap-10","tap-1-extra","full")+
+            group("THUYẾT MINH #3",2,"tap-1")+
+            group("LỒNG TIẾNG",3,"tap-01")+group("Vietsub",4,"tap-1");
+        List<Episode> all=episodes(html,FILM,true);
+        Episode wanted=preferred(all,null);
+        assertEquals("tap-1",wanted.part);
+        List<Episode> matches=mirrors(saved(wanted.href),all);
+        assertEquals(3,matches.size());
+        assertEquals("tap-01",matches.get(1).part);
+        assertEquals(1,matches.get(0).lang);
+        assertEquals("tap-2",following(all,matches.get(0)).part);
+        assertEquals("tap-02",following(all,matches.get(1)).part);
+        assertEquals(1,mirrors(all.get(all.size()-1),all).size());
+        assertEquals(1,mirrors(saved(ROOT+"/xem/other/tap-1?sv=0"),all).size());
+    }
+    @Test public void embeddedAndFallback(){
+        assertEquals("",stream("<iframe src='https://example.org/embed.php?hash=123'></iframe>"));
+        String src="https://a.kvp1226.com/fixture/index.m3u8";
+        assertEquals(src,stream("<iframe src='https://player.phimapi.com/player/?url="+src+"'></iframe>"));
+        assertEquals("",Core.episodeExcept("{}","fixture","tap-1",1,2025,src));
+    }
+    @Test public void alternatePoster(){
+        String html="<meta property='og:image' content='//team.vsmov.com/bad.jpg'>"+
+            "<meta name='twitter:image' content='https://phimimg.com.invalid/ad.jpg'>"+
+            "<div class='movie-poster'><img data-src='//phimimg.com/good.webp'></div>";
+        assertEquals("https://phimimg.com/good.webp",detailPicture(html,"https://team.vsmov.com/bad.jpg"));
+        assertEquals("https://team.vsmov.com/bad.jpg",detailPicture(html,""));
+        assertNull(detailPicture("<meta property='og:image' content='https://other.example/ad.jpg'>",""));
+    }
+}

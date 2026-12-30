@@ -74,7 +74,7 @@ final class HayShelf {
         selected=film;feature.setText(film.name);
         detail.setText(track(film.lang)+(film.year>0?"   /   "+film.year:""));
         backdrop.setImageDrawable(null);
-        Art.into(cover,film.pic.isEmpty()?null:film.pic,360,()->{
+        Art.film(cover,film,360,()->{
             if(selected==film&&cover.getDrawable()!=null){
                 android.graphics.drawable.Drawable.ConstantState copy=cover.getDrawable().getConstantState();
                 if(copy!=null)backdrop.setImageDrawable(copy.newDrawable());
@@ -143,7 +143,7 @@ final class HayShelf {
                     p.setOnLongClickListener(v->{hay.episodesFor(film,hay::menu);return true;});
                     LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(116),-2);lp.rightMargin=dp(9);
                     row.addView(p,lp);
-                    if(!film.pic.isEmpty())Art.into(p.picture,film.pic,300);
+                    Art.film(p.picture,film,300,null);
                     if(film.id.equals(key))p.requestFocus();
                 }
                 action(row,"Xem tất cả  ›",()->hay.page(ROOT+PATH[k],1));

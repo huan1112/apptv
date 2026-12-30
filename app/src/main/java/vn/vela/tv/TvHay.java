@@ -7,8 +7,6 @@ import android.widget.*;
 import java.util.*;
 import java.util.concurrent.*;
 import okhttp3.*;
-import org.jsoup.Jsoup;
-import org.jsoup.nodes.Element;
 import static vn.vela.tv.HayFeed.*;
 
 final class TvHay {
@@ -117,7 +115,7 @@ final class TvHay {
                     Film film=getItem(i);
                     Poster card=old==null?new Poster(b,164):(Poster)old;
                     card.show(film.name+"\n"+track(film.lang)+(film.year>0?" · "+film.year:""),"▶",0);
-                    Art.into(card.picture,film.pic,340);return card;
+                    Art.film(card.picture,film,340,null);return card;
                 }
             };
             grid.setAdapter(adapter);
@@ -181,17 +179,18 @@ final class TvHay {
             List<Episode> links=episodes(read(n,film.page()),film);
             if(links.isEmpty())throw new java.io.IOException();
             Episode first=links.get(0);
-            if(!first.part.equals("full")){
-                try{
-                    List<Episode> all=episodes(read(n,first.href),film);
-                    if(all.size()>=links.size()-1&&!all.isEmpty())links=all;
-                }catch(Exception ignored){}
-            }
+            String initial="";
+            try{
+                initial=read(n,first.href);
+                List<Episode> all=episodes(initial,film,true);
+                if(!all.isEmpty()&&(all.size()>=links.size()-1||initial.contains("source-container")))links=all;
+            }catch(java.io.IOException ignored){}
+            String cached=initial;
             List<Episode> options=links;
             Episode selected=instant?preferred(options,prior):null;
             post(n,()->{
                 if(selected==null)choose(film,options,up);
-                else series(film,options,selected,up);
+                else series(film,options,selected,up,selected.href.equals(first.href)?cached:"");
             });
         });
     }
@@ -207,11 +206,14 @@ final class TvHay {
     private String playingPage;
     private Runnable advanceAction;
     private void series(Film film,List<Episode> options,Episode ep,Runnable up){
+        series(film,options,ep,up,"");
+    }
+    private void series(Film film,List<Episode> options,Episode ep,Runnable up,String html){
         upcoming=following(options,ep);
         playingPage=ep.href;
         Episode next=upcoming;
         advanceAction=next==null?null:()->series(film,options,next,up);
-        play(film,ep,up,-1);
+        play(film,ep,up,-1,options,html,"");
     }
     void attach(android.content.Intent intent,String page){
         if(upcoming!=null&&playingPage.equals(page))intent.putExtra("next",upcoming.href).putExtra("nextName",upcoming.title());
@@ -227,33 +229,67 @@ final class TvHay {
         }else play(new Film(e.id,title==null?e.id.replace('-',' '):title,null,0,0),e,this::menu,pos);
     }
     private void play(Film film,Episode ep,Runnable up,long pos){
+        play(film,ep,up,pos,Collections.emptyList(),"","");
+    }
+    private interface Retry {void run(long mark);}
+    private Retry another;
+    private void play(Film film,Episode ep,Runnable up,long pos,List<Episode> known,String initial,String avoid){
         String title=film.name+(ep.part.equals("full")||pos>=0?"":" · "+ep.title());
         fetch("Đang mở "+title,ep.href,up,n->{
+            String html=initial;
+            if(html.isEmpty())try{html=read(n,ep.href);}catch(java.io.IOException ignored){}
+            List<Episode> options=html.isEmpty()?known:episodes(html,film,true);
+            if(options.isEmpty())options=known;
+            List<Episode> candidates=mirrors(ep,options);
+            Episode chosen=candidates.get(0);
             String direct="";
-            try{
-                String html=read(n,ep.href);
-                direct=HayFeed.stream(html);
-            }catch(Exception ignored){}
-            if(direct.isEmpty()&&ep.lang!=0&&ep.href.endsWith("?sv=0")){
+            List<Episode> dynamic=new ArrayList<>();
+            long deadline=android.os.SystemClock.elapsedRealtime()+14000;
+            for(Episode candidate:candidates){
+                if(!alive(n))return;
+                if(android.os.SystemClock.elapsedRealtime()>=deadline)break;
+                String page=html;
+                if(!candidate.href.equals(ep.href)){
+                    try{page=read(n,candidate.href);}catch(java.io.IOException ignored){continue;}
+                }
+                String src=HayFeed.stream(page);
+                if(!src.isEmpty()){
+                    if(!src.equals(avoid)){direct=src;break;}
+                }else dynamic.add(candidate);
+            }
+            if(direct.isEmpty()&&chosen.lang!=0&&alive(n)&&android.os.SystemClock.elapsedRealtime()<deadline){
                 try{
                     String data=read(n,"https://phimapi.com/phim/"+ep.id);
-                    direct=Core.episode(data,ep.id,ep.part,ep.lang,film.year);
-                }catch(Exception ignored){}
+                    String src=avoid.isEmpty()?Core.episode(data,ep.id,ep.part,chosen.lang,film.year):
+                        Core.episodeExcept(data,ep.id,ep.part,chosen.lang,film.year,avoid);
+                    if(!src.equals(avoid))direct=src;
+                }catch(java.io.IOException ignored){}
             }
+            if(dynamic.isEmpty())dynamic.add(chosen);
             String source=direct;
+            List<Episode> available=options;
             post(n,()->{
-                if(source.isEmpty())resolvePlayer(n,film,ep,title,up,pos);
-                else launch(source,ep,title,up,pos);
+                if(available.size()>1&&upcoming==null){
+                    Episode next=following(available,chosen);
+                    if(next!=null){
+                        playingPage=ep.href;upcoming=next;
+                        advanceAction=()->series(film,available,next,up);
+                    }
+                }
+                if(source.isEmpty())resolvePlayer(n,film,ep,title,up,pos,dynamic,avoid);
+                else launch(source,film,ep,title,up,pos);
             });
         });
     }
-    private void launch(String src,Episode ep,String title,Runnable up,long pos){
+    private void launch(String src,Film film,Episode ep,String title,Runnable up,long pos){
         cancel();leftWeb();back=up;
+        // Keep the original episode as the history key even when a mirror served the video.
+        another=mark->play(new Film(film.id,title,film.pic,film.year,film.lang),ep,up,Math.max(0,mark),Collections.emptyList(),"",src);
         b.hayLaunch(src,ep.href,title,pos);
     }
     // A dynamic episode can insert its player after the initial response.
     // Keep the progress dialog in front. No views, popup windows or JS bridges are exposed.
-    private void resolvePlayer(int n,Film film,Episode ep,String title,Runnable up,long pos){
+    private void resolvePlayer(int n,Film film,Episode ep,String title,Runnable up,long pos,List<Episode> dynamic,String avoid){
         if(!alive(n))return;
         Runnable failed=()->{
             if(!alive(n))return;
@@ -266,6 +302,8 @@ final class TvHay {
         };
         try{
             android.webkit.WebView v=new android.webkit.WebView(b);probe=v;
+            Set<String> pages=new HashSet<>();
+            for(Episode e:dynamic)pages.add(e.href);
             android.webkit.WebSettings cfg=v.getSettings();
             cfg.setAllowFileAccess(false);cfg.setAllowContentAccess(false);
             cfg.setLoadsImagesAutomatically(false);cfg.setMediaPlaybackRequiresUserGesture(true);
@@ -273,27 +311,35 @@ final class TvHay {
             android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(v,false);
             v.setWebViewClient(new android.webkit.WebViewClient(){
                 @Override public boolean shouldOverrideUrlLoading(android.webkit.WebView view,android.webkit.WebResourceRequest req){
-                    return req.isForMainFrame()&&!ep.href.equals(req.getUrl().toString());
+                    return req.isForMainFrame()&&!pages.contains(req.getUrl().toString());
                 }
                 @Override public android.webkit.WebResourceResponse shouldInterceptRequest(android.webkit.WebView view,android.webkit.WebResourceRequest req){
                     String url=req.getUrl().toString();
                     if(!req.isForMainFrame()&&url.startsWith("https://player.phimapi.com/")){
                         String src=Core.hayFrame(url);
-                        if(!src.isEmpty())post(n,()->{if(probe==v&&dialog!=null&&dialog.isShowing()&&Updates.foreground)launch(src,ep,title,up,pos);});
+                        if(!src.isEmpty()&&!src.equals(avoid))post(n,()->{if(probe==v&&dialog!=null&&dialog.isShowing()&&Updates.foreground)launch(src,film,ep,title,up,pos);});
                     }
-                    if(url.equals(ep.href)||(!req.isForMainFrame()&&url.startsWith(ROOT+"/")&&"GET".equals(req.getMethod())&&
+                    if(pages.contains(url)||(!req.isForMainFrame()&&url.startsWith(ROOT+"/")&&"GET".equals(req.getMethod())&&
                             (req.getUrl().getPath().endsWith(".js")||req.getUrl().getPath().startsWith("/api/"))))return null;
                     return new android.webkit.WebResourceResponse("text/plain","UTF-8",new java.io.ByteArrayInputStream(new byte[0]));
                 }
             });
-            v.loadUrl(ep.href);
-            b.getWindow().getDecorView().postDelayed(failed,11000);
+            v.loadUrl(dynamic.get(0).href);
+            for(int i=1;i<dynamic.size();i++){
+                String href=dynamic.get(i).href;
+                b.getWindow().getDecorView().postDelayed(()->{
+                    if(alive(n)&&probe==v&&Updates.foreground)v.loadUrl(href);
+                },3500L*i);
+            }
+            b.getWindow().getDecorView().postDelayed(failed,Math.max(11000,3500*dynamic.size()));
         }catch(RuntimeException unavailable){failed.run();}
     }
     void web(String url,Runnable up){cancel();back=up;openedWeb=true;b.browse(url);}
     boolean inWeb(){return openedWeb;}
-    boolean returning(boolean site,String pending){
-        if(site){web(pending,back==null?this::menu:back);return true;}
+    boolean returning(boolean site,String pending){return returning(site,pending,0);}
+    boolean returning(boolean site,String pending,long mark){
+        Retry retry=another;another=null;
+        if(site&&retry!=null){retry.run(mark);return true;}
         leftWeb();
         Runnable fn=back;back=null;
         if(fn!=null)fn.run();

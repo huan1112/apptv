@@ -81,7 +81,7 @@ final class NewDubbed extends HorizontalScrollView {
             Poster p=card(film.name,"▶",film.id);
             p.setOnClickListener(v->owner.hay().instant(film,p::requestFocus));
             p.setOnLongClickListener(v->{owner.hay().episodesFor(film,p::requestFocus);return true;});
-            if(!film.pic.isEmpty())Art.into(p.picture,film.pic,300);
+            Art.film(p.picture,film,300,null);
         }
         Poster more=card("Xem tất cả","›","@more");
         more.setOnClickListener(v->owner.hay().page(ROOT+"/phim-moi",1));

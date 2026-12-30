@@ -464,7 +464,7 @@ public final class Browser extends Activity {
         if(code==7){playing=false;
             if(hay!=null&&HayFeed.saved(pending)!=null){
                 if(result==RESULT_FIRST_USER+1&&data!=null&&hay.advance(data.getStringExtra("next")))return;
-                hay.returning(result==RESULT_OK,pending);return;
+                hay.returning(result==RESULT_OK,pending,data==null?0:data.getLongExtra("position",0));return;
             }
             if(result==RESULT_FIRST_USER+2&&data!=null&&pending!=null){
                 PublicDrive f=PublicDrive.parse(pending);

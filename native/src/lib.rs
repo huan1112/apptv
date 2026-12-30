@@ -165,6 +165,12 @@ pub unsafe extern "system" fn Java_vn_vela_tv_Core_episode(env:*mut JNIEnv,_:jcl
     java_text(env,result)
 }
 #[no_mangle]
+pub unsafe extern "system" fn Java_vn_vela_tv_Core_episodeExcept(env:*mut JNIEnv,_:jclass,json:jstring,slug:jstring,part:jstring,lang:jint,year:jint,failed:jstring)->jstring{
+    let result=input(env,json).zip(input(env,slug)).zip(input(env,part)).zip(input(env,failed))
+        .and_then(|(((data,id),ep),skip)|tvhay::episode_except(&data,&id,&ep,lang,year,&skip)).unwrap_or_default();
+    java_text(env,result)
+}
+#[no_mangle]
 pub unsafe extern "system" fn Java_vn_vela_tv_Core_hayFrame(env:*mut JNIEnv,_:jclass,s:jstring)->jstring{
     java_text(env,input(env,s).and_then(|src|tvhay::frame(&src)).unwrap_or_default())
 }
