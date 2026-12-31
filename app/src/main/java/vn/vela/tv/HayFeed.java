@@ -32,7 +32,14 @@ final class HayFeed {
     static String track(int lang){return lang==1?"Thuyết minh":lang==2?"Lồng tiếng":"Bản phát";}
     private static final Pattern PLAYER=Pattern.compile(
         "https://(?:embed13\\.streamc\\.xyz/embed\\.php\\?hash=[a-fA-F0-9]{32}|v2\\.streamvsmov\\.com/video/[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12})");
-    static boolean playerUrl(String url){return url!=null&&PLAYER.matcher(url).matches();}
+    static boolean playerUrl(String url){
+        if(url==null)return false;
+        if(PLAYER.matcher(url).matches())return true;
+        // Only allow the original public player with one validated media parameter.
+        return (url.startsWith("https://player.phimapi.com/player/?url=")||
+            url.startsWith("https://player.phimapi.com/player?url="))&&
+            url.indexOf('&')<0&&url.indexOf('#')<0&&!Core.hayFrame(url).isEmpty();
+    }
     static String stream(String html){return stream(html,null);}
     static String stream(String html,List<String> players){
         Document doc=Jsoup.parse(html,ROOT+"/");

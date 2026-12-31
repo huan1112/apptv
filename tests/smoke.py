@@ -167,6 +167,68 @@ tap('☰', 'menu')
 tap('Báo lỗi', 'error screen after playback')
 shot('bao-loi-sau-phat')
 
+# Direct regression for the 2025 Vietnamese dub. Use the public episode link
+# through Vela's address field, not a cached manifest or an assumed rail rank.
+def dubbed_movie():
+    home('single dubbed film')
+    box = find('hoặc nhập địa chỉ web')
+    if not box:
+        print('SKIP dubbed film: address field not found')
+        return
+    url = 'https://tvhay.buzz/xem/sieu-canh-khuyen/full?sv=0'
+    adb('shell', 'input', 'tap', str(box[0]), str(box[1]))
+    time.sleep(2)
+    adb('shell', 'input', 'text', url)
+    time.sleep(2)
+    back()
+    if not find(url):
+        print('WARNING dubbed film: address input unverified')
+        return
+    tap('▶  Phát', 'single dubbed film')
+    time.sleep(16)
+    for attempt in range(3):
+        healthy('single dubbed film')
+        adb('shell', 'input', 'keyevent', 'KEYCODE_INFO')
+        time.sleep(1)
+        report = ' '.join(n.get('text', '') for n in nodes())
+        first = re.search(r'Khung đầu\s+(\d+) ms', report)
+        embedded = 'Nguồn phát nhúng' in report
+        if first and 'Nguồn phát' in report:
+            print('PASS dubbed film first frame (ms):', first.group(1), 'embedded:', embedded,
+                  'dimensions:', re.findall(r'\d+ × \d+', report))
+            if not embedded:
+                back()
+            adb('shell', 'input', 'keyevent', 'KEYCODE_MEDIA_FAST_FORWARD')
+            time.sleep(6)
+            adb('shell', 'input', 'keyevent', 'KEYCODE_INFO')
+            time.sleep(1)
+            report = ' '.join(n.get('text', '') for n in nodes())
+            seek = re.search(r'Tua gần nhất\s+(\d+) ms', report)
+            print('Dubbed film seek (ms):', seek.group(1) if seek else 'unverified')
+            back(1 if embedded else 2)
+            home('single film history')
+            entry = find('sieu canh khuyen')
+            if entry:
+                adb('shell', 'input', 'tap', str(entry[0]), str(entry[1]))
+                time.sleep(2)
+                print('Dubbed film resume prompt:', bool(find('Xem tiếp')))
+            else:
+                print('WARNING dubbed film: history entry unverified')
+            return
+        tags = [t for t in ('Chưa tìm thấy luồng', 'Chưa thể phát', 'Đang mở', 'Khung đầu',
+                             'Đổi nguồn', 'Lồng Tiếng', 'trang web thay', 'HTTPS', 'phản hồi quá chậm',
+                             'Không tìm thấy máy chủ') if t.lower() in report.lower()]
+        print('Dubbed film check:', attempt, tags, re.findall(r'HTTP [0-9]{3}|[0-9]{4} · [A-Za-z]+Exception', report))
+        if 'Chưa thể phát' in report and 'Đổi nguồn' in report:
+            tap('Đổi nguồn', 'single film alternate')
+        elif 'Thông tin nguồn' in report:
+            back()
+        time.sleep(9)
+    print('WARNING dubbed film first frame unverified')
+
+
+dubbed_movie()
+healthy('single dubbed film')
 # Optional live regression. Only this known multi-server title, when still on
 # the rail. A remote site outage must not be counted as a decoded frame.
 home('film mirrors')

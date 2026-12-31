@@ -285,7 +285,7 @@ final class TvHay {
                     }
                 }
                 if(source.isEmpty()&&!avoid.isEmpty()&&!frames.isEmpty())embedded(film,ep,title,up,pos,frames);
-                else if(source.isEmpty())resolvePlayer(n,film,ep,title,up,pos,dynamic,avoid,frames);
+                else if(source.isEmpty())resolvePlayer(n,film,ep,title,up,pos,dynamic,avoid,frames,available.size()>1);
                 else launch(source,film,ep,title,up,pos);
             });
         });
@@ -319,17 +319,18 @@ final class TvHay {
     }
     // A dynamic episode can insert its player after the initial response.
     // Keep the progress dialog in front. No views, popup windows or JS bridges are exposed.
-    private void resolvePlayer(int n,Film film,Episode ep,String title,Runnable up,long pos,List<Episode> dynamic,String avoid,List<String> frames){
+    private void resolvePlayer(int n,Film film,Episode ep,String title,Runnable up,long pos,List<Episode> dynamic,String avoid,List<String> frames,boolean multiple){
         if(!alive(n))return;
         Runnable failed=()->{
             if(!alive(n))return;
             if(!frames.isEmpty()&&Updates.foreground){embedded(film,ep,title,up,pos,frames);return;}
             ErrorLog.add(b,"Kho phim",title+": chưa tìm thấy luồng video");
-            show(new AlertDialog.Builder(b).setTitle("Chưa tìm thấy luồng video")
-                .setMessage(title+"\nChọn máy chủ khác hoặc thử lại sau.")
-                .setPositiveButton("Chọn nguồn",(d,i)->episodesFor(film,up))
+            AlertDialog.Builder message=new AlertDialog.Builder(b).setTitle("Chưa tìm thấy luồng video")
+                .setMessage(title+"\n"+(multiple?"Chọn tập hoặc nguồn khác.":"Chưa có nguồn khác để chọn. Hãy thử lại sau."))
                 .setNeutralButton("Thử lại",(d,i)->play(film,ep,up,pos))
-                .setNegativeButton("Quay lại",(d,i)->up.run()),up);
+                .setNegativeButton("Quay lại",(d,i)->up.run());
+            if(multiple)message.setPositiveButton("Chọn nguồn",(d,i)->episodesFor(film,up));
+            show(message,up);
         };
         try{
             android.webkit.WebView v=new android.webkit.WebView(b);probe=v;
@@ -346,7 +347,13 @@ final class TvHay {
                 }
                 @Override public android.webkit.WebResourceResponse shouldInterceptRequest(android.webkit.WebView view,android.webkit.WebResourceRequest req){
                     String url=req.getUrl().toString();
-                    if(!req.isForMainFrame()&&playerUrl(url)&&frames.size()<4&&!frames.contains(url))frames.add(url);
+                    if(!req.isForMainFrame()&&frames.size()<4&&!frames.contains(url)&&playerUrl(url)){
+                        frames.add(url);
+                        if(!avoid.isEmpty()&&url.startsWith("https://player.phimapi.com/")&&avoid.equals(Core.hayFrame(url))
+                                &&dynamic.size()==1)post(n,()->{
+                            if(probe==v&&dialog!=null&&dialog.isShowing()&&Updates.foreground)embedded(film,ep,title,up,pos,frames);
+                        });
+                    }
                     if(!req.isForMainFrame()&&url.startsWith("https://player.phimapi.com/")){
                         String src=Core.hayFrame(url);
                         if(!src.isEmpty()&&!src.equals(avoid))post(n,()->{if(probe==v&&dialog!=null&&dialog.isShowing()&&Updates.foreground)launch(src,film,ep,title,up,pos);});

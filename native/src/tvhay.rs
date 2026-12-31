@@ -16,7 +16,8 @@ fn allowed(raw:&str)->bool{
     let Ok(u)=Url::parse(raw) else{return false};
     let host=u.host_str().unwrap_or("");
     u.port().is_none()&&u.fragment().is_none()&&
-    (host=="a.kvp1226.com"||crate::under(host,"cdn-player.com")||crate::under(host,"phimapi.com")||
+    // Dated CDN domains are separate registrations, not a wildcard for any number.
+    (host=="v7.kkphimplayer261206.com"||host=="a.kvp1226.com"||crate::under(host,"cdn-player.com")||crate::under(host,"phimapi.com")||
      (1..=20).any(|n|crate::under(host,&format!("kkphimplayer{n}.com"))))
 }
 pub fn episode(data:&str,id:&str,part:&str,lang:i32,year:i32)->Option<String>{
@@ -59,6 +60,21 @@ mod tests{
         for (id,ep,year) in [("other","tap-1",2025),("fixture","tap-10",2025),("fixture","full",2025),("fixture","tap-1",1999)]{
             assert!(episode(DATA,id,ep,1,year).is_none());
         }
+    }
+    #[test]fn dubbed_full_on_dated_cdn(){
+        let host="v7.kkphimplayer261206.com";
+        let media=format!("https://{host}/20260913/fixture/index.m3u8");
+        let player=format!("https://player.phimapi.com/player/?url={media}");
+        assert_eq!(frame(&player).as_deref(),Some(media.as_str()));
+        let film=serde_json::json!({"movie":{"slug":"sieu-canh-khuyen","year":2025},
+            "episodes":[{"server_name":"Lồng Tiếng","server_data":[{"slug":"full","link_m3u8":media}]}]});
+        let data=film.to_string();
+        assert_eq!(episode(&data,"sieu-canh-khuyen","full",2,2025).as_deref(),Some(media.as_str()));
+        assert!(episode(&data,"sieu-canh-khuyen","full",1,2025).is_none());
+        for other in ["v7.kkphimplayer261206.com.invalid","v7.kkphimplayer000000.com","v7.kkphimplayer261206.com:1234","user@v7.kkphimplayer261206.com"]{
+            assert!(frame(&player.replace(host,other)).is_none());
+        }
+        assert!(frame(&player.replace("index.m3u8","index.html")).is_none());
     }
     #[test]fn restrict(){
         for u in ["http://s6.cdn-player.com/f.m3u8","https://cdn-player.com.example.org/f.m3u8","https://127.0.0.1/f.m3u8","https://a@cdn-player.com/f.m3u8","https://s6.cdn-player.com/player/"]{

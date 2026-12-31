@@ -40,6 +40,23 @@ public class HayPlaybackTest {
         assertFalse(playerUrl(other.replace("https","http")));
         assertFalse(playerUrl(other+"/new"));
     }
+    @Test public void singleDubbedMovie(){
+        String movie="sieu-canh-khuyen";
+        String page=ROOT+"/xem/"+movie+"/full?sv=0";
+        String hls="https://v7.kkphimplayer261206.com/20260913/fixture/index.m3u8";
+        String player="https://player.phimapi.com/player/?url="+hls;
+        String html="<div class='player-frame'><iframe id='movie-iframe' src='"+player+"'></iframe></div>"+
+            "<div class='source-container'>LỒNG TIẾNG <a href='"+page+"'>Full</a></div>";
+        List<Episode> choices=episodes(html,new Film(movie,"Siêu Cảnh Khuyển",null,2025,2),true);
+        assertEquals(1,choices.size());
+        assertEquals(2,mirrors(saved(page),choices).get(0).lang);
+        List<String> players=new ArrayList<>();
+        assertEquals(hls,stream(html,players));
+        assertEquals(Collections.singletonList(player),players);
+        assertFalse(playerUrl(player+"&url=https://example.org/a.m3u8"));
+        assertFalse(playerUrl(player.replace("261206.com","261206.com.invalid")));
+        assertFalse(playerUrl(player.replace("player.phimapi.com","player.phimapi.com.invalid")));
+    }
     @Test public void embeddedAndFallback(){
         assertEquals("",stream("<iframe src='https://example.org/embed.php?hash=123'></iframe>"));
         String src="https://a.kvp1226.com/fixture/index.m3u8";
