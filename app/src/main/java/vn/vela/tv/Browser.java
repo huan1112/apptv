@@ -238,7 +238,10 @@ public final class Browser extends Activity {
              .setPositiveButton("Đã hiểu",null).show();
     }
     /** A quiet button beside the menu, never a dialog over what is on screen. */
-    void newVersion(String version){newer.setText("⬆  Bản "+version);newer.setVisibility(View.VISIBLE);}
+    void newVersion(String version){
+        if(version==null){newer.setVisibility(View.GONE);return;}
+        newer.setText("⬆  Bản "+version);newer.setVisibility(View.VISIBLE);
+    }
     void updateHome(){HomeRow.sync(this);hint.refresh();if(shelf.visible){lounge.refresh();watch.refresh();}}
     void driveOriginal(){
         EditText box=new EditText(this);box.setSingleLine();box.setHint("Dán liên kết tệp Google Drive");
@@ -518,6 +521,6 @@ public final class Browser extends Activity {
         if(level>=TRIM_MEMORY_RUNNING_LOW){hosts.clear();Art.trim();if(web!=null)web.clearCache(false);}
     }
     @Override protected void onPause(){if(hay!=null)hay.pauseFrame();latest.stop();Remote.leave(this);Updates.foreground=false;if(web!=null){web.onPause();if(playing)web.pauseTimers();}super.onPause();}
-    @Override protected void onResume(){super.onResume();Remote.enter(this);Updates.foreground=true;if(hay!=null)hay.resumeFrame();latest.start();updates.resume();updates.peek();updateHome();if(web!=null){web.resumeTimers();web.onResume();}}
+    @Override protected void onResume(){super.onResume();Remote.enter(this);Updates.foreground=true;if(hay!=null)hay.resumeFrame();latest.start();updates.resume();updateHome();if(web!=null){web.resumeTimers();web.onResume();}}
     @Override protected void onDestroy(){if(hay!=null)hay.close();if(bridge!=null)bridge.close();if(index!=null)index.close();if(updates!=null)updates.destroy();if(guest!=null)guest.destroy();if(web!=null){stack.removeView(web);web.destroy();}super.onDestroy();}
 }

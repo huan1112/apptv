@@ -126,7 +126,7 @@ final class TvHay {
             grid.setAdapter(adapter);
             grid.setOnItemClickListener((v,r,i,id)->{
                 Film f=pages.items.get(i);
-                if(f.lang==1)instant(f,()->open(i));else episodesFor(f,()->open(i));
+                if(f.lang!=0)instant(f,()->open(i));else episodesFor(f,()->open(i));
             });
             grid.setOnItemLongClickListener((v,r,i,id)->{episodesFor(pages.items.get(i),()->open(i));return true;});
             grid.setOnScrollListener(new AbsListView.OnScrollListener(){
@@ -142,6 +142,7 @@ final class TvHay {
         void update(){
             status.setText(busy?"Đang tải trang "+(pages.loaded+1)+"…":failed?"Chưa tải được trang "+(pages.loaded+1):
                 pages.items.size()+" phim   ·   "+pages.loaded+" trang"+(pages.end?"   ·   Đã hết":""));
+            if(!busy&&pages.end&&pages.items.isEmpty())status.setText("Không có phim phù hợp");
             more.setText(failed?"Thử lại":pages.end?"Đã hết":"Tải thêm");
             more.setEnabled(!busy&&!pages.end);
         }
@@ -153,7 +154,7 @@ final class TvHay {
                 try{
                     String html=read(n,url);
                     List<Film> batch=films(html);
-                    if(batch.isEmpty())throw new java.io.IOException();
+                    if(batch.isEmpty()&&!emptyPage(html))throw new java.io.IOException();
                     int last=FilmPages.lastLink(html,pages.base);
                     post(n,()->{
                         int start=pages.items.size();
@@ -192,7 +193,7 @@ final class TvHay {
             }catch(java.io.IOException ignored){}
             String cached=initial;
             List<Episode> options=links;
-            Episode selected=instant?preferred(options,prior):null;
+            Episode selected=instant?preferred(options,prior,film.lang):null;
             post(n,()->{
                 if(selected==null)choose(film,options,up);
                 else series(film,options,selected,up,selected.href.equals(first.href)?cached:"");
@@ -260,10 +261,11 @@ final class TvHay {
                 if(!candidate.href.equals(ep.href)){
                     try{page=read(n,candidate.href);}catch(java.io.IOException ignored){continue;}
                 }
+                int before=frames.size();
                 String src=HayFeed.stream(page,frames);
                 if(!src.isEmpty()){
                     if(!src.equals(avoid)){direct=src;break;}
-                }else dynamic.add(candidate);
+                }else if(frames.size()==before)dynamic.add(candidate);
             }
             if(direct.isEmpty()&&chosen.lang!=0&&alive(n)&&android.os.SystemClock.elapsedRealtime()<deadline){
                 try{
@@ -273,6 +275,7 @@ final class TvHay {
                     if(!src.equals(avoid))direct=src;
                 }catch(java.io.IOException ignored){}
             }
+            boolean ready=!frames.isEmpty()&&(dynamic.isEmpty()||!avoid.isEmpty());
             if(dynamic.isEmpty())dynamic.add(chosen);
             String source=direct;
             List<Episode> available=options;
@@ -284,7 +287,7 @@ final class TvHay {
                         advanceAction=()->series(film,available,next,up);
                     }
                 }
-                if(source.isEmpty()&&!avoid.isEmpty()&&!frames.isEmpty())embedded(film,ep,title,up,pos,frames);
+                if(source.isEmpty()&&ready)embedded(film,ep,title,up,pos,frames);
                 else if(source.isEmpty())resolvePlayer(n,film,ep,title,up,pos,dynamic,avoid,frames,available.size()>1);
                 else launch(source,film,ep,title,up,pos);
             });
@@ -305,7 +308,13 @@ final class TvHay {
                 frame=new FilmFrame(b,frames,title,ep.href,mark,()->{
                     cancel();b.updateHome();up.run();
                 },()->{
-                    cancel();b.updateHome();episodesFor(film,up);
+                    cancel();b.updateHome();
+                    if(frames.size()==1&&ep.part.equals("full")){
+                        show(new AlertDialog.Builder(b).setTitle("Nguồn phim chưa phát được")
+                            .setMessage(title+"\nTrình phát nhúng không phản hồi hoặc chưa tải được video.")
+                            .setPositiveButton("Thử lại",(d,i)->play(film,ep,up,mark))
+                            .setNegativeButton("Quay lại",(d,i)->up.run()),up);
+                    }else episodesFor(film,up);
                 });
                 frame.open();
             }catch(RuntimeException error){
@@ -349,12 +358,12 @@ final class TvHay {
                     String url=req.getUrl().toString();
                     if(!req.isForMainFrame()&&frames.size()<4&&!frames.contains(url)&&playerUrl(url)){
                         frames.add(url);
-                        if(!avoid.isEmpty()&&url.startsWith("https://player.phimapi.com/")&&avoid.equals(Core.hayFrame(url))
-                                &&dynamic.size()==1)post(n,()->{
+                        boolean external=!url.startsWith("https://player.phimapi.com/");
+                        if(dynamic.size()==1&&(external||(!avoid.isEmpty()&&avoid.equals(Core.hayFrame(url)))))post(n,()->{
                             if(probe==v&&dialog!=null&&dialog.isShowing()&&Updates.foreground)embedded(film,ep,title,up,pos,frames);
                         });
                     }
-                    if(!req.isForMainFrame()&&url.startsWith("https://player.phimapi.com/")){
+                    if(!req.isForMainFrame()&&(url.startsWith("https://player.phimapi.com/")||url.startsWith(ROOT+"/player.php?"))){
                         String src=Core.hayFrame(url);
                         if(!src.isEmpty()&&!src.equals(avoid))post(n,()->{if(probe==v&&dialog!=null&&dialog.isShowing()&&Updates.foreground)launch(src,film,ep,title,up,pos);});
                     }

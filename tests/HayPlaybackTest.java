@@ -72,6 +72,43 @@ public class HayPlaybackTest {
             assertNull(films("<a href='/phim/o' title='O'><img src='https://"+bad+"/x.jpg'></a>").get(0).pic);
         }
     }
+    @Test public void serverRotationAndLanguage(){
+        String a="https://embed2.streamc.xyz/embed.php?hash=0123456789abcdef0123456789abcdef";
+        String b="https://v9.streamvsmov.com/video/11111111-bbbb-cccc-aaaa-123456789abc";
+        for(String frame:Arrays.asList(a,a.replace("embed2","embed1"),b,b.replace("v9.","v8."))){
+            List<String> players=new ArrayList<>();
+            assertEquals("",stream("<iframe data-src='"+frame+"'></iframe>",players));
+            assertEquals(Collections.singletonList(frame),players);
+        }
+        for(String bad:Arrays.asList(a.replace("embed2","embed0"),a.replace("embed2","embed999"),
+            b.replace("v9.","v9.test."),b.replace("v9.","v09."),b+"?redirect=evil",b.replace("/video/","/other/"))){
+            assertFalse(playerUrl(bad));
+        }
+        List<Episode> server=episodes(group("THUYẾT MINH",0,"tap-1")+group("LỒNG TIẾNG",1,"tap-1"),FILM,true);
+        assertEquals(server.get(1),preferred(server,server.get(0).href,2));
+        assertNull(preferred(server,null,0));
+    }
+    @Test public void separateYearViewsAndEmptyResults(){
+        String html="<a href='/phim/film' title='Film'><span class='movie-label'>Lồng Tiếng</span>"+
+            "<div class='movie-meta-short'><span>2026</span><span>2021</span></div></a>";
+        Film first=films(html).get(0);
+        assertEquals(2026,first.year);
+        assertEquals(2,first.lang);
+        assertTrue(emptyPage("<div>Không tìm thấy phim phù hợp với bộ lọc.</div>"));
+        assertFalse(emptyPage("<h1>Service unavailable</h1>"));
+        String poster=detailPicture("<div class='poster-img-box'><img src='//phimimg.com/ok.webp'></div>",null);
+        assertEquals("https://phimimg.com/ok.webp",poster);
+    }
+    @Test public void pagingKeepsUniqueTitles(){
+        FilmPages pages=new FilmPages(ROOT+"/phim-moi",1);
+        assertEquals(2,FilmPages.lastLink("<a href='/phim-moi?page=2'>Sau</a>",pages.base));
+        assertEquals(1,pages.append(Collections.singletonList(FILM),2));
+        assertEquals(ROOT+"/phim-moi?page=2",pages.url());
+        Film fresh=new Film("next","Next",null,2026,2);
+        assertEquals(1,pages.append(Arrays.asList(FILM,fresh),2));
+        assertEquals(2,pages.items.size());
+        assertTrue(pages.end);
+    }
     @Test public void alternatePoster(){
         String html="<meta property='og:image' content='//team.vsmov.com/bad.jpg'>"+
             "<meta name='twitter:image' content='https://phimimg.com.invalid/ad.jpg'>"+

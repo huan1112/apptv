@@ -33,10 +33,11 @@ def nodes():
 
 
 def find(text):
+    text = text.casefold()
     found = nodes()
     for exact in (True, False):
         for n in found:
-            label = n.get('text', '')
+            label = n.get('text', '').casefold()
             if (label == text) if exact else (text in label):
                 x1, y1, x2, y2 = map(int, re.findall(r'\d+', n.get('bounds')))
                 return (x1 + x2) // 2, (y1 + y2) // 2
@@ -119,6 +120,48 @@ shot('bo-suu-tap')
 back(2)
 expect('Truyền hình', 'back from films tab')
 
+# Check the two separate histories and the manual update entry without
+# contacting the update server or starting an install.
+home('history menu')
+tap('Lịch sử', 'history menu')
+expect('Lịch sử xem phim', 'film history entry')
+tap('Lịch sử duyệt web', 'browser history')
+expect('Tạm dừng lưu', 'browser history')
+shot('lich-su-web')
+back()
+expect('Truyền hình', 'back from browser history')
+tap('☰', 'manual update')
+expect('Cập nhật', 'manual update')
+back()
+
+home('catalog')
+tap('Phim', 'catalog')
+tap('Phim Thuyết Minh', 'catalog')
+expect('Tìm phim', 'catalog')
+time.sleep(6)
+shot('kho-phim')
+more = find('Xem tất cả')
+if more:
+    adb('shell', 'input', 'tap', str(more[0]), str(more[1]))
+    time.sleep(7)
+    healthy('catalog grid')
+    if find('Danh mục'):
+        first_page = ' '.join(n.get('text', '') for n in nodes())
+        print('Catalog grid:', re.findall(r'\d+ phim\s+·\s+\d+ trang', first_page))
+        second_page = find('Tải thêm')
+        if second_page:
+            adb('shell', 'input', 'tap', str(second_page[0]), str(second_page[1]))
+            time.sleep(7)
+            healthy('page two')
+            report = ' '.join(n.get('text', '') for n in nodes())
+            print('Catalog after load more:', re.findall(r'\d+ phim\s+·\s+\d+ trang', report))
+            shot('trang-hai')
+        back()
+        expect('Tìm phim', 'back from catalog grid')
+        tap('Tìm phim', 'film query')
+        expect('Giọng nói', 'film voice option')
+        back()
+print('PASS history, Back and menus')
 home('backup')
 tap('Cài đặt', 'backup')
 tap('Điện thoại và sao lưu', 'backup')
@@ -159,6 +202,37 @@ if box:
     time.sleep(25)
     healthy('playback')
     shot('phat-video')
+    adb('shell', 'input', 'keyevent', 'KEYCODE_INFO')
+    time.sleep(2)
+    report = ' '.join(n.get('text', '') for n in nodes())
+    first = re.search(r'Khung đầu\s+(\d+) ms', report)
+    print('Sample MP4 first frame (ms):', first.group(1) if first else 'unverified')
+    if first:
+        back()
+        adb('shell', 'input', 'keyevent', 'KEYCODE_MEDIA_FAST_FORWARD')
+        time.sleep(7)
+        adb('shell', 'input', 'keyevent', 'KEYCODE_INFO')
+        time.sleep(2)
+        report = ' '.join(n.get('text', '') for n in nodes())
+        seek = re.search(r'Tua gần nhất\s+(\d+) ms', report)
+        print('Sample MP4 seek (ms):', seek.group(1) if seek else 'unverified')
+        back(2)
+        home('sample history')
+        entry = find('BigBuckBunny')
+        if entry:
+            adb('shell', 'input', 'tap', str(entry[0]), str(entry[1]))
+            time.sleep(3)
+            resume = find('Xem tiếp ·')
+            print('Sample MP4 resume prompt:', bool(resume and find('Từ đầu')))
+            if resume:
+                adb('shell', 'input', 'tap', str(resume[0]), str(resume[1]))
+                time.sleep(12)
+                adb('shell', 'input', 'keyevent', 'KEYCODE_INFO')
+                time.sleep(2)
+                report = ' '.join(n.get('text', '') for n in nodes())
+                print('Sample MP4 frame after resume:', bool(re.search(r'Khung đầu\s+\d+ ms', report)))
+        else:
+            print('WARNING sample history entry unverified')
 else:
     print('WARNING: address bar not found, playback not tried')
 
@@ -184,6 +258,7 @@ def dubbed_movie():
     if not find(url):
         print('WARNING dubbed film: address input unverified')
         return
+    adb('logcat', '-b', 'main', '-c')
     tap('▶  Phát', 'single dubbed film')
     time.sleep(16)
     for attempt in range(3):
@@ -225,17 +300,30 @@ def dubbed_movie():
             back()
         time.sleep(9)
     print('WARNING dubbed film first frame unverified')
+    # Report only fixed types and numeric HTTP status, never URLs or tokens.
+    log = adb('logcat', '-d', '-s', 'ExoPlayerImplInternal:E').decode('utf-8', 'replace')
+    print('Dubbed film player:', re.findall(r'Response code: [0-9]{3}|[A-Za-z]+Exception:', log)[-6:])
+    home('film error detail')
+    tap('☰', 'film menu')
+    tap('Báo lỗi', 'film error detail')
+    report = ' '.join(n.get('text', '') for n in nodes())
+    print('Dubbed film errors:', re.findall(r'HTTP [0-9]{3}|[0-9]{4} · [A-Za-z]+Exception', report),
+          'embed failure:', 'Trình phát nhúng' in report)
 
 
 dubbed_movie()
 healthy('single dubbed film')
-# Optional live regression. Only this known multi-server title, when still on
+# Optional live regression. Only known multi-server titles, when still on
 # the rail. A remote site outage must not be counted as a decoded frame.
 home('film mirrors')
 tap('Phim', 'film mirrors')
 time.sleep(5)
-title = 'Phó Sơn Hải'
-at = find(title)
+at = None
+for title in ('Tân Liêu Trai', 'Hãy Gọi Anh Là Sếp', 'Phó Sơn Hải'):
+    at = find(title)
+    if at:
+        print('Catalog sample:', title)
+        break
 if at:
     adb('shell', 'input', 'tap', str(at[0]), str(at[1]))
     time.sleep(44)

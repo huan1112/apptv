@@ -103,8 +103,17 @@ final class HayShelf {
                 long age=System.currentTimeMillis()-prefs.getLong(key+".art_v2_time",0);
                 if(!force&&age>=0&&age<PERIOD&&!old.equals("[]"))continue;
                 try{
-                    List<Film> fresh=films(hay.read(seq,ROOT+key));
-                    if(fresh.isEmpty())throw new java.io.IOException();
+                    String page=hay.read(seq,ROOT+key);
+                    List<Film> fresh=films(page);
+                    if(fresh.isEmpty()){
+                        if(!emptyPage(page))throw new java.io.IOException();
+                        final int k=i;
+                        hay.post(seq,()->{
+                            LinearLayout row=rows[k];
+                            if(row.getChildCount()==0)row.addView(Ui.text(b,"Hiện chưa có phim trong mục này",14,Ui.MUTED,Ui.MEDIUM));
+                        });
+                        continue;
+                    }
                     JSONArray data=new JSONArray(),prev=new JSONArray(old);
                     for(Film f:fresh)data.put(new JSONArray().put(f.id).put(f.name).put(f.pic==null?"":f.pic).put(f.year).put(f.lang));
                     for(int j=0;j<prev.length();j++)data.put(prev.get(j));
@@ -139,7 +148,7 @@ final class HayShelf {
                         if(lift!=null)lift.onFocusChange(v,on);
                         if(on)highlight(film);
                     });
-                    p.setOnClickListener(v->{if(film.lang==1)hay.instant(film,hay::menu);else hay.episodesFor(film,hay::menu);});
+                    p.setOnClickListener(v->{if(film.lang!=0)hay.instant(film,hay::menu);else hay.episodesFor(film,hay::menu);});
                     p.setOnLongClickListener(v->{hay.episodesFor(film,hay::menu);return true;});
                     LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(116),-2);lp.rightMargin=dp(9);
                     row.addView(p,lp);

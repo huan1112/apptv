@@ -22,9 +22,8 @@ public final class Updates {
     private Release pending;
     /** Found while another screen was open, shown on return. */
     private Release offer;
-    /** Found by the quiet check, waiting behind the button on the home screen. */
+    /** A user-requested update deferred with the Later button. */
     private Release newest;
-    private static final long PEEK=6*60*60*1000L;
     private static final OkHttpClient NET=Guest.HTTP.newBuilder().callTimeout(5,TimeUnit.MINUTES).build();
     Updates(Browser b){a=b;prefs=b.getSharedPreferences("updates",0);}
     private String repo(){return prefs.getString("repo",Release.DEFAULT);}
@@ -32,17 +31,20 @@ public final class Updates {
         try{return a.getPackageManager().getPackageInfo(a.getPackageName(),0).versionName;}
         catch(Exception e){return "0.0";}
     }
+    private void resetOffer(){
+        newest=null;pending=null;offer=null;a.newVersion(null);
+    }
     void configure(){
         EditText box=new EditText(a);box.setSingleLine();box.setHint("https://github.com/ten/kho");
         box.setText(repo());box.selectAll();
         new AlertDialog.Builder(a).setTitle("Kho phát hành GitHub").setView(box)
             .setMessage("Nhập tên/kho công khai của bạn. Chỉ tải APK sau khi bạn chọn cập nhật.")
             .setNegativeButton("Hủy",null).setNeutralButton("Ngắt kết nối",(d,i)->{
-                prefs.edit().putString("repo","").remove("last").apply();pending=null;
+                prefs.edit().putString("repo","").remove("last").apply();resetOffer();
             }).setPositiveButton("Lưu",(d,i)->{
                 String name=Release.repo(box.getText().toString());
                 if(name==null){say("Địa chỉ GitHub không hợp lệ");return;}
-                pending=null;prefs.edit().putString("repo",name).remove("last").apply();say("Đã lưu. Chọn Cập nhật để kiểm tra.");
+                resetOffer();prefs.edit().putString("repo",name).remove("last").apply();say("Đã lưu. Chọn Cập nhật để kiểm tra.");
             }).show();
     }
     void say(String s){Quick.say(a,s);}
@@ -54,13 +56,6 @@ public final class Updates {
         }
         if(offer!=null&&!busy){Release r=offer;offer=null;ask(r,repo());return;}
     }
-    /** Look for a new version at most every six hours, saying nothing when there is none. */
-    void peek(){
-        if(newest!=null){a.newVersion(newest.version);return;}
-        long now=System.currentTimeMillis(),age=now-prefs.getLong("peek",0);
-        if(repo().isEmpty()||busy||(age>=0&&age<PEEK))return;
-        check(true);
-    }
     void offerNewest(){if(newest!=null&&!busy)ask(newest,repo());}
     void destroy(){stopped=true;if(call!=null)call.cancel();}
     private Response request(String url)throws IOException{
@@ -68,12 +63,11 @@ public final class Updates {
         call=c;if(stopped)throw new IOException();
         return c.execute();
     }
-    void check(){check(false);}
-    private void check(boolean quiet){
+    void check(){
         if(repo().isEmpty()){configure();return;}
         if(busy){say("Đang kiểm tra hoặc tải bản mới");return;}
         busy=true;String source=repo();String current=version();
-        if(!quiet)say("Đang kiểm tra GitHub…");
+        say("Đang kiểm tra GitHub…");
         new Thread(()->{
             Release found=null;String message="Đang dùng bản mới nhất";boolean answered=false;
             try(Response res=request("https://api.github.com/repos/"+source+"/releases/latest")){
@@ -90,10 +84,9 @@ public final class Updates {
             Release r=found;String msg=message;boolean done=answered;
             a.runOnUiThread(()->{
                 busy=false;if(stopped||a.isFinishing()||!repo().equals(source))return;
-                if(done)prefs.edit().putLong("last",System.currentTimeMillis()).putLong("peek",System.currentTimeMillis()).apply();
-                if(r==null){if(!quiet){say(msg);if(!done)ErrorLog.add(a,"Cập nhật",msg);}return;}
+                if(done)prefs.edit().putLong("last",System.currentTimeMillis()).apply();
+                if(r==null){if(done)resetOffer();say(msg);if(!done)ErrorLog.add(a,"Cập nhật",msg);return;}
                 newest=r;a.newVersion(r.version);
-                if(quiet)return;
                 if(foreground)ask(r,source);else offer=r;
             });
         },"VelaRelease").start();

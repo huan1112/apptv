@@ -56,7 +56,7 @@ final class FilmFrame {
         if(closed)return;
         dispose();
         if(index>=frames.size()){
-            Quick.say(owner,"Tập này chưa có nguồn phát được. Chọn tập hoặc nguồn khác.");
+            if(!played)ErrorLog.add(owner,"Kho phim",title+" · Trình phát nhúng chưa mở được video");
             choose.run();return;
         }
         String src=frames.get(index++);
@@ -90,7 +90,7 @@ final class FilmFrame {
             }
         });
         content.addView(w,0,new FrameLayout.LayoutParams(-1,-1));w.requestFocus();
-        status(title+"   ·   Nguồn nhúng "+index+"/"+frames.size()+"   ·   ↓ Đổi nguồn");
+        status(title+"   ·   Nguồn nhúng "+index+"/"+frames.size()+(frames.size()>1?"   ·   ↓ Đổi nguồn":"   ·   OK để phát"));
         opened=SystemClock.elapsedRealtime();first=seekStart=seekTime=0;moved=false;
         w.loadUrl(src);content.postDelayed(tick,900);
     }
@@ -101,7 +101,7 @@ final class FilmFrame {
         WebView w=view;
         if(w==null||paused||closed)return;
         long elapsed=SystemClock.elapsedRealtime()-opened;
-        if(first==0&&elapsed>16000){next();return;}
+        if(first==0&&elapsed>20000){next();return;}
         if(first==0)command("if(v.paused&&!v.ended)v.play().catch(function(){});");
         w.evaluateJavascript("(function(){"+VIDEO+
             "return [v.videoWidth,v.readyState,v.currentTime*1000,v.duration*1000,v.ended,v.seeking];})()",json->{
@@ -114,7 +114,7 @@ final class FilmFrame {
                     if(now<=0)return;
                     played=true;first=Math.max(1,SystemClock.elapsedRealtime()-opened);
                     duration=a.optLong(3,0);
-                    status("OK  Phát / Dừng   ·   ← →  Tua 10 giây   ·   ↓  Đổi nguồn");
+                    status("OK  Phát / Dừng   ·   ← →  Tua 10 giây"+(frames.size()>1?"   ·   ↓  Đổi nguồn":""));
                     if(pos>1000&&duration>pos){command("v.currentTime="+(pos/1000.0)+";");return;}
                 }
                 if(a.optBoolean(5))return;
@@ -133,7 +133,11 @@ final class FilmFrame {
         boolean press=e.getAction()==KeyEvent.ACTION_DOWN&&e.getRepeatCount()==0;
         switch(k){
             case KeyEvent.KEYCODE_DPAD_DOWN:case KeyEvent.KEYCODE_MENU:
-                if(press)next();return true;
+                if(press){
+                    if(frames.size()>1){index%=frames.size();next();}
+                    else status("Chỉ có một trình phát nhúng cho tập này");
+                }
+                return true;
             case KeyEvent.KEYCODE_INFO:case KeyEvent.KEYCODE_DPAD_UP:
                 if(press)status(title+"   ·   Nguồn phát nhúng "+index+"/"+frames.size()+
                     "\nKhung đầu "+(first==0?"đang chờ":first+" ms")+"   ·   Tua gần nhất  "+(seekTime==0?"—":seekTime+" ms")+

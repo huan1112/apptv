@@ -30,8 +30,10 @@ final class HayFeed {
         return v.contains("thuyết minh")?1:v.contains("lồng tiếng")?2:0;
     }
     static String track(int lang){return lang==1?"Thuyết minh":lang==2?"Lồng tiếng":"Bản phát";}
+    // These two providers rotate numbered subdomains between episodes.
+    // Match just the documented path shape, never arbitrary embedded sites.
     private static final Pattern PLAYER=Pattern.compile(
-        "https://(?:embed13\\.streamc\\.xyz/embed\\.php\\?hash=[a-fA-F0-9]{32}|v2\\.streamvsmov\\.com/video/[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12})");
+        "https://(?:embed[1-9][0-9]?\\.streamc\\.xyz/embed\\.php\\?hash=[a-fA-F0-9]{32}|v[1-9][0-9]?\\.streamvsmov\\.com/video/[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12})");
     static boolean playerUrl(String url){
         if(url==null)return false;
         if(PLAYER.matcher(url).matches())return true;
@@ -70,7 +72,7 @@ final class HayFeed {
     }
     static String detailPicture(String html,String failed){
         Document doc=Jsoup.parse(html);
-        for(Element tag:doc.select("meta[property=og:image],meta[name=twitter:image],.movie-poster img,.poster img")){
+        for(Element tag:doc.select("meta[property=og:image],meta[name=twitter:image],.poster-img-box img,.movie-poster img,.poster img")){
             String url=picture(tag);
             if(url!=null&&!url.equals(failed))return url;
         }
@@ -85,8 +87,10 @@ final class HayFeed {
             Element img=a.selectFirst("img");
             String pic=picture(img);
             if(pic==null)pic=picture(a.selectFirst("source"));
-            String body=a.text();Matcher years=YEAR.matcher(body);
-            int year=0;while(years.find())year=Integer.parseInt(years.group());
+            Element badge=a.selectFirst(".movie-label"),date=a.selectFirst(".movie-meta-short > span");
+            String body=badge==null?a.text():badge.text();
+            Matcher years=YEAR.matcher(date==null?a.text():date.text());
+            int year=years.find()?Integer.parseInt(years.group()):0;
             String id=m.group(1);
             Film prior=films.get(id);
             if(prior!=null){
@@ -97,6 +101,9 @@ final class HayFeed {
             if(films.size()>=100)break;
         }
         return new ArrayList<>(films.values());
+    }
+    static boolean emptyPage(String html){
+        return Jsoup.parse(html).text().toLowerCase(Locale.ROOT).contains("không tìm thấy phim phù hợp");
     }
     static String latest(String html){
         org.json.JSONArray cards=new org.json.JSONArray();
@@ -139,9 +146,13 @@ final class HayFeed {
         return null;
     }
     static Episode preferred(List<Episode> options,String previous){
+        return preferred(options,previous,1);
+    }
+    static Episode preferred(List<Episode> options,String previous,int lang){
+        if(lang!=1&&lang!=2)return null;
         Episode first=null,opening=null;
         for(Episode e:options){
-            if(e.lang!=1)continue;
+            if(e.lang!=lang)continue;
             if(e.href.equals(previous))return e;
             if(first==null)first=e;
             if(opening==null&&(e.part.equals("full")||e.part.matches("tap-0*1")))opening=e;

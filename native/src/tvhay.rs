@@ -85,15 +85,26 @@ mod tests{
 
 pub fn frame(raw:&str)->Option<String>{
     let u=Url::parse(raw).ok()?;
-    if u.origin().ascii_serialization()!="https://player.phimapi.com"||!matches!(u.path(),"/player/"|"/player")||
-        !u.username().is_empty()||u.password().is_some(){return None}
-    let target=u.query_pairs().find(|(k,_)|k=="url")?.1.into_owned();
+    let origin=u.origin().ascii_serialization();
+    let player=matches!((origin.as_str(),u.path()),
+        ("https://player.phimapi.com","/player/"|"/player")|("https://tvhay.buzz","/player.php"));
+    if !player||!u.username().is_empty()||u.password().is_some()||u.fragment().is_some(){return None}
+    let mut targets=u.query_pairs().filter(|(k,_)|k=="url");
+    let target=targets.next()?.1.into_owned();
+    if targets.next().is_some(){return None}
     allowed(&target).then_some(target)
 }
 #[cfg(test)]
 #[test]
 fn public_frame(){
     let src="https://player.phimapi.com/player/?url=https://a.kvp1226.com/20261110/sample/index.m3u8";
+    let alternate="https://tvhay.buzz/player.php?url=https%3A%2F%2Fv7.kkphimplayer261206.com%2Fsample%2Findex.m3u8&title=Film";
+    assert_eq!(frame(alternate).as_deref(),Some("https://v7.kkphimplayer261206.com/sample/index.m3u8"));
+    for bad in ["tvhay.buzz.evil","tvhay.buzz:8443","evil@tvhay.buzz"]{
+        assert!(frame(&alternate.replace("tvhay.buzz",bad)).is_none());
+    }
+    assert!(frame(&format!("{alternate}&url=foo")).is_none());
+    assert!(frame(&alternate.replace("/player.php","/redirect.php")).is_none());
     assert!(frame(&src.replace("/player/?","/player?")).is_some());
     assert_eq!(frame(src).as_deref(),Some("https://a.kvp1226.com/20261110/sample/index.m3u8"));
     assert!(frame(&src.replace("player.phimapi.com","player.phimapi.com.invalid")).is_none());
