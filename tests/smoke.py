@@ -218,11 +218,17 @@ if box:
         print('Sample MP4 seek (ms):', seek.group(1) if seek else 'unverified')
         back(2)
         home('sample history')
+        tap('Lịch sử', 'sample history')
+        tap('Lịch sử xem phim', 'sample video history')
+        shot('lich-su-phim')
         entry = find('BigBuckBunny')
         if entry:
             adb('shell', 'input', 'tap', str(entry[0]), str(entry[1]))
             time.sleep(3)
-            resume = find('Xem tiếp ·')
+            shot('hoi-xem-tiep')
+            prompt = ' '.join(n.get('text', '') for n in nodes())
+            saved = re.search(r'Xem tiếp\s*·\s*(\d+:\d+)', prompt, re.I)
+            resume = find('Xem tiếp')
             print('Sample MP4 resume prompt:', bool(resume and find('Từ đầu')))
             if resume:
                 adb('shell', 'input', 'tap', str(resume[0]), str(resume[1]))
@@ -230,7 +236,12 @@ if box:
                 adb('shell', 'input', 'keyevent', 'KEYCODE_INFO')
                 time.sleep(2)
                 report = ' '.join(n.get('text', '') for n in nodes())
-                print('Sample MP4 frame after resume:', bool(re.search(r'Khung đầu\s+\d+ ms', report)))
+                shot('vi-tri-xem-tiep')
+                current = re.search(r'Vị trí\s+(\d+:\d+)\s+·\s+Mở từ\s+(\d+:\d+)', report)
+                good = bool(re.search(r'Khung đầu\s+\d+ ms', report) and saved and current and
+                            current.group(2) == saved.group(1) and saved.group(1) != '0:00')
+                print('Sample MP4 frame after resume:', good, 'saved:', saved.group(1) if saved else None,
+                      'current/start:', current.groups() if current else None)
         else:
             print('WARNING sample history entry unverified')
 else:
@@ -290,10 +301,13 @@ def dubbed_movie():
             else:
                 print('WARNING dubbed film: history entry unverified')
             return
-        tags = [t for t in ('Chưa tìm thấy luồng', 'Chưa thể phát', 'Đang mở', 'Khung đầu',
+        tags = [t for t in ('Nguồn phim chưa phát được', 'Chưa tìm thấy luồng', 'Chưa thể phát', 'Đang mở', 'Khung đầu',
                              'Đổi nguồn', 'Lồng Tiếng', 'trang web thay', 'HTTPS', 'phản hồi quá chậm',
                              'Không tìm thấy máy chủ') if t.lower() in report.lower()]
         print('Dubbed film check:', attempt, tags, re.findall(r'HTTP [0-9]{3}|[0-9]{4} · [A-Za-z]+Exception', report))
+        if 'Nguồn phim chưa phát được' in report:
+            print('Dubbed film displayed missing source:', 'HTTP 404' in report or 'HTTP 410' in report)
+            break
         if 'Chưa thể phát' in report and 'Đổi nguồn' in report:
             tap('Đổi nguồn', 'single film alternate')
         elif 'Thông tin nguồn' in report:
@@ -326,8 +340,22 @@ for title in ('Tân Liêu Trai', 'Hãy Gọi Anh Là Sếp', 'Phó Sơn Hải'):
         break
 if at:
     adb('shell', 'input', 'tap', str(at[0]), str(at[1]))
-    time.sleep(44)
+    time.sleep(9)
     healthy('film mirrors')
+    if find('Trang phim'):
+        ep = find('Tập 1 ') or find('Tập 01 ')
+        if ep:
+            adb('shell', 'input', 'tap', str(ep[0]), str(ep[1]))
+            print('Catalog sample: chose first episode')
+    time.sleep(4)
+    adb('shell', 'input', 'keyevent', 'KEYCODE_INFO')
+    time.sleep(1)
+    info = ' '.join(n.get('text', '') for n in nodes())
+    print('Catalog player opened:', 'Khung đầu' in info, 'embedded:', 'Nguồn phát nhúng' in info)
+    if 'Thông tin nguồn' in info:
+        back()
+    time.sleep(25)
+    healthy('catalog playback')
     text = ' '.join(n.get('text', '') for n in nodes())
     def reason(message):
         # Only numeric codes and fixed categories, never a signed URL or page text.

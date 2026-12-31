@@ -79,6 +79,8 @@ public final class Cinema extends Activity {
         String drop=player.getVideoDecoderCounters()==null?"":"  ·  Bỏ "+player.getVideoDecoderCounters().droppedBufferCount+" khung";
         String body=video+"\nMạng  "+theater.rate(theater.network)+"    ·    Nguồn  "+(theater.estimated?"≈ ":"")+theater.rate(theater.media)+"\n"+audioLabel(player.getAudioFormat())+"\nĐệm "+player.getTotalBufferedDuration()/1000+" giây  ·  "+profile.targetMb+" MiB"+drop+
             "\nKhung đầu "+(firstFrame==0?"đang chờ":firstFrame+" ms")+"  ·  "+Quick.mode(this)+"\nĐịnh dạng nguồn có thể khác tín hiệu TV và loa nhận được.";
+        if(!player.isCurrentMediaItemLive())body+="\nVị trí  "+Quick.clock(player.getCurrentPosition())+
+            "  ·  Mở từ  "+Quick.clock(getIntent().getLongExtra("startAt",0));
         String seek=player.isCurrentMediaItemSeekable()?"Có thể tua":"Chưa thể tua";
         String health=theater.media<=0||theater.network<=0?"Đang đo":theater.network<theater.media?"Mạng chậm hơn phim":player.getTotalBufferedDuration()<1500?"Đệm thấp":"Đủ băng thông ước tính";
         if(HayFeed.saved(getIntent().getStringExtra("historyLink"))!=null){
@@ -174,14 +176,14 @@ public final class Cinema extends Activity {
         player.setTrackSelectionParameters(t.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT,!off).build());
         Quick.say(this,off?"Bật phụ đề nếu có":"Đã tắt phụ đề");
     }
-    private static boolean gone(Throwable e){
+    private static int httpStatus(Throwable e){
         for(Throwable cause=e;cause!=null;cause=cause.getCause()){
             if(cause instanceof androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException){
                 int code=((androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)cause).responseCode;
-                return code==404||code==410;
+                return code;
             }
         }
-        return false;
+        return 0;
     }
     private boolean expired(Throwable e){
         for(Throwable t=e;t!=null;t=t.getCause()){
@@ -398,10 +400,11 @@ public final class Cinema extends Activity {
                 ErrorLog.add(Cinema.this,"Phim",name()+explain(e)+"  ["+e.errorCode+" · "+root.getClass().getSimpleName()+"]  "+getIntent().getData());
                 if(e.errorCode>=3000 && e.errorCode<6000){offerVlc();return;}
                 long mark=firstFrame==0?position:player.getCurrentPosition();
+                int status=httpStatus(e);
                 if(firstFrame==0&&!getIntent().getBooleanExtra("hayRetried",false)&&
-                    HayFeed.saved(getIntent().getStringExtra("historyLink"))!=null&&gone(e)){
+                    HayFeed.saved(getIntent().getStringExtra("historyLink"))!=null&&(status==404||status==410)){
                     switching=true;
-                    setResult(RESULT_OK,new Intent().putExtra("position",mark));finish();return;
+                    setResult(RESULT_OK,new Intent().putExtra("position",mark).putExtra("sourceHttp",status));finish();return;
                 }
                 if(!cloud()&&drive&&getIntent().hasExtra("historyLink")&&firstFrame>0&&!explain(e).contains("429")&&!explain(e).contains("hết lượt tải")&&!getIntent().getBooleanExtra("renewed",false)&&expired(e)){
                     switching=true;Quick.say(Cinema.this,"Đang lấy lại liên kết Drive…");
@@ -430,7 +433,7 @@ public final class Cinema extends Activity {
                         if(renew){
                             setResult(RESULT_FIRST_USER,new Intent().putExtra("position",mark).putExtra("title",getIntent().getStringExtra("historyTitle")));finish();
                         }else if(player!=null){player.prepare();player.play();}
-                    },()->fallback(),()->{if(hay)setResult(RESULT_OK,new Intent().putExtra("position",mark));
+                    },()->fallback(),()->{if(hay)setResult(RESULT_OK,new Intent().putExtra("position",mark).putExtra("sourceHttp",status));
                         else if(!cloud()&&(!renew||!Quick.settings(Cinema.this).getBoolean("strict",false)))setResult(RESULT_OK);
                         finish();});
                 error.setOnCancelListener(d->finish());

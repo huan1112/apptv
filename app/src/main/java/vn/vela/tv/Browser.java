@@ -220,7 +220,7 @@ public final class Browser extends Activity {
     private void resumeFrom(Intent from){
         String link=from==null?null:from.getStringExtra("resume");
         if(link==null)return;
-        for(History.Entry e:History.read(this))if(e.link.equals(link)){replay(e,e.pos);return;}
+        for(History.Entry e:History.read(this))if(e.link.equals(link)){History.ask(this,e,pos->replay(e,pos));return;}
     }
     private void toggleMouse(){
         boolean on=!Pointer.wanted(this);Quick.settings(this).edit().putBoolean("pointer",on).apply();
@@ -467,7 +467,8 @@ public final class Browser extends Activity {
         if(code==7){playing=false;
             if(hay!=null&&HayFeed.saved(pending)!=null){
                 if(result==RESULT_FIRST_USER+1&&data!=null&&hay.advance(data.getStringExtra("next")))return;
-                hay.returning(result==RESULT_OK,pending,data==null?0:data.getLongExtra("position",0));return;
+                hay.returning(result==RESULT_OK,pending,data==null?0:data.getLongExtra("position",0),
+                    data==null?0:data.getIntExtra("sourceHttp",0));return;
             }
             if(result==RESULT_FIRST_USER+2&&data!=null&&pending!=null){
                 PublicDrive f=PublicDrive.parse(pending);

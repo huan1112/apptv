@@ -219,7 +219,7 @@ final class TvHay {
         playingPage=ep.href;
         Episode next=upcoming;
         advanceAction=next==null?null:()->series(film,options,next,up);
-        play(film,ep,up,-1,options,html,"");
+        play(film,ep,up,-1,options,html,"",0);
     }
     void attach(android.content.Intent intent,String page){
         if(another!=null&&retried)intent.putExtra("hayRetried",true);
@@ -236,11 +236,11 @@ final class TvHay {
         }else play(new Film(e.id,title==null?e.id.replace('-',' '):title,null,0,0),e,this::menu,pos);
     }
     private void play(Film film,Episode ep,Runnable up,long pos){
-        play(film,ep,up,pos,Collections.emptyList(),"","");
+        play(film,ep,up,pos,Collections.emptyList(),"","",0);
     }
-    private interface Retry {void run(long mark);}
+    private interface Retry {void run(long mark,int status);}
     private Retry another;
-    private void play(Film film,Episode ep,Runnable up,long pos,List<Episode> known,String initial,String avoid){
+    private void play(Film film,Episode ep,Runnable up,long pos,List<Episode> known,String initial,String avoid,int status){
         retried=!avoid.isEmpty();
         String title=film.name+(ep.part.equals("full")||pos>=0?"":" · "+ep.title());
         fetch("Đang mở "+title,ep.href,up,n->{
@@ -287,8 +287,8 @@ final class TvHay {
                         advanceAction=()->series(film,available,next,up);
                     }
                 }
-                if(source.isEmpty()&&ready)embedded(film,ep,title,up,pos,frames);
-                else if(source.isEmpty())resolvePlayer(n,film,ep,title,up,pos,dynamic,avoid,frames,available.size()>1);
+                if(source.isEmpty()&&ready)embedded(film,ep,title,up,pos,frames,status,available.size()>1);
+                else if(source.isEmpty())resolvePlayer(n,film,ep,title,up,pos,dynamic,avoid,frames,available.size()>1,status);
                 else launch(source,film,ep,title,up,pos);
             });
         });
@@ -296,10 +296,15 @@ final class TvHay {
     private void launch(String src,Film film,Episode ep,String title,Runnable up,long pos){
         cancel();leftWeb();back=up;
         // Keep the original episode as the history key even when a mirror served the video.
-        another=mark->play(new Film(film.id,title,film.pic,film.year,film.lang),ep,up,Math.max(0,mark),Collections.emptyList(),"",src);
+        another=(mark,status)->play(new Film(film.id,title,film.pic,film.year,film.lang),ep,up,Math.max(0,mark),Collections.emptyList(),"",src,status);
         b.hayLaunch(src,ep.href,title,pos);
     }
-    private void embedded(Film film,Episode ep,String title,Runnable up,long pos,List<String> frames){
+    private String sourceError(int status){
+        if(status==404||status==410)return "Máy chủ không tìm thấy video hoặc một đoạn phim (HTTP "+status+").\n";
+        if(status>=400&&status<=599)return "Máy chủ báo lỗi HTTP "+status+".\n";
+        return "";
+    }
+    private void embedded(Film film,Episode ep,String title,Runnable up,long pos,List<String> frames,int status,boolean multiple){
         cancel();leftWeb();another=null;back=null;
         int seq=generation;
         History.Start start=mark->{
@@ -309,9 +314,9 @@ final class TvHay {
                     cancel();b.updateHome();up.run();
                 },()->{
                     cancel();b.updateHome();
-                    if(frames.size()==1&&ep.part.equals("full")){
+                    if(!multiple){
                         show(new AlertDialog.Builder(b).setTitle("Nguồn phim chưa phát được")
-                            .setMessage(title+"\nTrình phát nhúng không phản hồi hoặc chưa tải được video.")
+                            .setMessage(title+"\n"+sourceError(status)+"Trình phát nhúng cũng chưa tải được video. Chưa có nguồn khác cho tập này.")
                             .setPositiveButton("Thử lại",(d,i)->play(film,ep,up,mark))
                             .setNegativeButton("Quay lại",(d,i)->up.run()),up);
                     }else episodesFor(film,up);
@@ -328,14 +333,14 @@ final class TvHay {
     }
     // A dynamic episode can insert its player after the initial response.
     // Keep the progress dialog in front. No views, popup windows or JS bridges are exposed.
-    private void resolvePlayer(int n,Film film,Episode ep,String title,Runnable up,long pos,List<Episode> dynamic,String avoid,List<String> frames,boolean multiple){
+    private void resolvePlayer(int n,Film film,Episode ep,String title,Runnable up,long pos,List<Episode> dynamic,String avoid,List<String> frames,boolean multiple,int status){
         if(!alive(n))return;
         Runnable failed=()->{
             if(!alive(n))return;
-            if(!frames.isEmpty()&&Updates.foreground){embedded(film,ep,title,up,pos,frames);return;}
+            if(!frames.isEmpty()&&Updates.foreground){embedded(film,ep,title,up,pos,frames,status,multiple);return;}
             ErrorLog.add(b,"Kho phim",title+": chưa tìm thấy luồng video");
             AlertDialog.Builder message=new AlertDialog.Builder(b).setTitle("Chưa tìm thấy luồng video")
-                .setMessage(title+"\n"+(multiple?"Chọn tập hoặc nguồn khác.":"Chưa có nguồn khác để chọn. Hãy thử lại sau."))
+                .setMessage(title+"\n"+sourceError(status)+(multiple?"Chọn tập hoặc nguồn khác.":"Chưa có nguồn khác để chọn. Hãy thử lại sau."))
                 .setNeutralButton("Thử lại",(d,i)->play(film,ep,up,pos))
                 .setNegativeButton("Quay lại",(d,i)->up.run());
             if(multiple)message.setPositiveButton("Chọn nguồn",(d,i)->episodesFor(film,up));
@@ -360,7 +365,7 @@ final class TvHay {
                         frames.add(url);
                         boolean external=!url.startsWith("https://player.phimapi.com/");
                         if(dynamic.size()==1&&(external||(!avoid.isEmpty()&&avoid.equals(Core.hayFrame(url)))))post(n,()->{
-                            if(probe==v&&dialog!=null&&dialog.isShowing()&&Updates.foreground)embedded(film,ep,title,up,pos,frames);
+                            if(probe==v&&dialog!=null&&dialog.isShowing()&&Updates.foreground)embedded(film,ep,title,up,pos,frames,status,multiple);
                         });
                     }
                     if(!req.isForMainFrame()&&(url.startsWith("https://player.phimapi.com/")||url.startsWith(ROOT+"/player.php?"))){
@@ -384,10 +389,10 @@ final class TvHay {
     }
     void web(String url,Runnable up){cancel();back=up;openedWeb=true;b.browse(url);}
     boolean inWeb(){return openedWeb;}
-    boolean returning(boolean site,String pending){return returning(site,pending,0);}
-    boolean returning(boolean site,String pending,long mark){
+    boolean returning(boolean site,String pending){return returning(site,pending,0,0);}
+    boolean returning(boolean site,String pending,long mark,int status){
         Retry retry=another;another=null;
-        if(site&&retry!=null){retry.run(mark);return true;}
+        if(site&&retry!=null){retry.run(mark,status);return true;}
         leftWeb();
         Runnable fn=back;back=null;
         if(fn!=null)fn.run();
